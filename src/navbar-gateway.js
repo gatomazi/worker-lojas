@@ -65,12 +65,14 @@ function normalizeStates(list, store) {
 
 // ── `site`: o topo da vitrine como o storefront o desenha (SiteChrome), para o cabeçalho da INK ser o MESMO, não uma segunda lista mantida à mão ────────
 // Sua cidade (`journey`), Estados (`states` + `statesMore`), Categorias (`categoriesLabel` + `categories`, com descrições), os links da barra (`bar`, os
-// destacados com as cores) e os blocos do menu do celular (`blocks`). Todo endereço TEM de ser do storefront (com ou sem www, https) e sai na origem
-// da loja; um item fora disso sai sozinho. Um `site` inválido some inteiro e o cabeçalho volta ao desenho de `top`/`more` (nada quebra).
+// destacados com as cores), os blocos do menu do celular (`blocks`) e, quando há mais de um, o dropdown "Artigos" (`articles`, que sai daqui como o bloco
+// "articles"). Todo endereço TEM de ser do storefront (com ou sem www, https) e sai na origem da loja; um item fora disso sai sozinho. Um `site` inválido
+// some inteiro e o cabeçalho volta ao desenho de `top`/`more` (nada quebra).
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const BLOCK_KINDS = ['primary', 'categories', 'states', 'regions'];
 const MAX_BAR = 20;
 const MAX_BLOCKS = 6;
+const MAX_ARTICLES = 8;
 function siteUrl(value, store) {
   if (typeof value !== 'string' || value.length > 300) return null;
   let url;
@@ -96,6 +98,25 @@ function siteLink(item, store) {
 }
 const siteLinks = (list, store, max) => (Array.isArray(list) ? list.slice(0, max).map((i) => siteLink(i, store)).filter(Boolean) : null);
 
+// "Artigos ▾" (Canecas, Ecobags: uma página cada). O storefront manda os artigos de DUAS formas: como links soltos em `bar` e no bloco "primary" (um Worker
+// que não conhece `articles` recusa um bloco novo e perderia o `site` inteiro) e como `articles`, com os mesmos links. Aqui os links soltos saem e entra o
+// bloco "articles" (depois de "categories", onde o menu do site o põe): o topo desenha o dropdown, o menu do celular a lista. Menos de dois artigos não
+// têm o que escolher: ficam os links soltos. `articles` malformado nunca derruba o `site`.
+function articlesBlock(value, store) {
+  if (!value || typeof value !== 'object') return null;
+  const label = cleanText(value.label, 40);
+  const items = siteLinks(value.items, store, MAX_ARTICLES);
+  return label && items && items.length >= 2 ? { kind: 'articles', label, items } : null;
+}
+function foldArticles(articles, bar, blocks) {
+  if (!articles) return { bar, blocks };
+  const own = new Set(articles.items.map((i) => i.url));
+  const rest = blocks.map((b) => (b.kind === 'primary' ? { ...b, items: b.items.filter((i) => !own.has(i.url)) } : b)).filter((b) => b.items.length > 0);
+  const place = (kind) => rest.findIndex((b) => b.kind === kind) + 1; // 0 = o bloco não existe
+  rest.splice(place('categories') || place('primary'), 0, articles);
+  return { bar: bar.filter((i) => !own.has(i.url)), blocks: rest };
+}
+
 export function normalizeSite(site, store = ACTIVE_STORE) {
   if (!site || typeof site !== 'object' || !site.journey || typeof site.journey !== 'object') return null;
   const journey = { label: cleanText(site.journey.label, 40), menuLabel: cleanText(site.journey.menuLabel, 60), url: siteUrl(site.journey.url, store) };
@@ -113,7 +134,8 @@ export function normalizeSite(site, store = ACTIVE_STORE) {
     if (items.length > 0) blocks.push({ kind: block.kind, label, items });
   }
   const statesMore = site.statesMore === undefined ? null : siteUrl(site.statesMore, store);
-  return { journey, states, ...(statesMore ? { statesMore } : {}), categoriesLabel, categories, bar, blocks };
+  const folded = foldArticles(articlesBlock(site.articles, store), bar, blocks);
+  return { journey, states, ...(statesMore ? { statesMore } : {}), categoriesLabel, categories, bar: folded.bar, blocks: folded.blocks };
 }
 
 // Aceita só o formato conhecido; qualquer coisa fora dele => null (a navbar não monta). Nomes são texto puro (o cliente usa textContent).

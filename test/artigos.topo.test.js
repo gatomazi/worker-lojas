@@ -22,6 +22,20 @@ test('topo: o payload da vitrine vira a navegação do computador (Sua cidade, E
   assert.match(html, /class="oa-l oa-hl" href="https:\/\/useorigens\.com\.br\/sul\/colecoes\/natal" style="background:#df4343;color:#fff"/);
 });
 
+test('topo: "Artigos ▾" (Canecas, Ecobags) é um dropdown depois de Categorias e antes da barra; não sobram Canecas/Ecobags soltos', () => {
+  const articles = SITE.blocks.find((b) => b.kind === 'articles');
+  assert.ok(articles, 'a vitrine publica os artigos e o normalizador os entrega como bloco');
+  const html = desktopNav(SITE);
+  const inline = html.slice(html.indexOf('<nav class="oa-inline"'), html.indexOf('</nav>'));
+  const at = (label) => inline.indexOf('>' + label + '<');
+  assert.ok(at(SITE.categoriesLabel) < at(articles.label) && at(articles.label) < at(SITE.bar[0].label), 'Categorias, Artigos, barra');
+  for (const item of articles.items) assert.equal(inline.split('href="' + item.url + '"').length - 1, 1, item.label + ' aparece uma vez no topo (dentro do dropdown)');
+  for (const b of SITE.bar) assert.equal(articles.items.some((a) => a.url === b.url), false, 'a barra não repete: ' + b.label);
+  // o celular: o bloco com o título publicado, entre Categorias e Estados
+  const panel = menuSections(SITE);
+  assert.ok(panel.indexOf('>Categorias<') < panel.indexOf('>' + articles.label + '<') && panel.indexOf('>' + articles.label + '<') < panel.indexOf('>' + SITE.blocks.find((b) => b.kind === 'states').label + '<'));
+});
+
 test('topo: todo endereço de saída é https da origem da vitrine (fora os dois links da própria Uma Penca)', () => {
   for (const html of [desktopNav(SITE), mobileMenu(SITE)]) {
     for (const href of hrefs(html)) {

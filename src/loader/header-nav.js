@@ -24,7 +24,7 @@
 export const HEADER_NAV = String.raw`
   const NAV = __NAV_STORE__;
   const NAV_ENDPOINT = '/__origens/navbar';
-  const NAV_CACHE_KEY = 'origens:nav:v3'; // v3: o payload ganhou "site" (um cache v2 desenharia o topo antigo por até 5 min)
+  const NAV_CACHE_KEY = 'origens:nav:v4'; // v4: o menu ganhou o bloco "articles" (um cache v3 o refuga, e uma volta de versão não lê o v4); v3: "site"; v2 desenharia o topo antigo por até 5 min
   const NAV_BUSCA = '/__origens/busca';
   const NAV_DEBOUNCE_MS = 140; // o mesmo ritmo da busca da vitrine (GlobalSearch)
   const NAV_REGION_NAME = { sul: 'Sul', norte: 'Norte', 'centro-oeste': 'Centro-Oeste' };
@@ -103,7 +103,7 @@ export const HEADER_NAV = String.raw`
     for (const b of site.blocks) {
       const items = b && navSiteLinks(b.items, NAV_MAX_GROUP);
       const label = b && navText(b.label, 40);
-      if (!items || !label || ['primary', 'categories', 'states', 'regions'].indexOf(b.kind) < 0) return null;
+      if (!items || !label || ['primary', 'categories', 'articles', 'states', 'regions'].indexOf(b.kind) < 0) return null;
       blocks.push({ kind: b.kind, label: label, items: items });
     }
     const statesMore = typeof site.statesMore === 'string' && NAV_SITE_URL.test(site.statesMore) ? site.statesMore : null;
@@ -486,6 +486,7 @@ export const HEADER_NAV = String.raw`
       };
       // Topo da vitrine ("site"): linhas com a sigla do estado e a descrição embaixo do nome, como nos menus do site.
       const site = config.site;
+      const articles = site ? site.blocks.find((b) => b.kind === 'articles') || null : null;
       const siteRow = (item) => {
         const a = navOut(item.url, item.badge || item.detail ? 'o-dd-row' : '', item.badge || item.detail ? '' : item.label);
         if (item.badge) a.appendChild(navEl('span', { class: 'o-dd-badge', 'aria-hidden': 'true' }, item.badge));
@@ -678,6 +679,8 @@ export const HEADER_NAV = String.raw`
               siteRows(panel, site.categories);
             }));
           }
+          // "Artigos ▾" (Canecas, Ecobags): o bloco "articles" do menu, logo depois de Categorias, como no site; os links soltos da barra vêm depois.
+          if (articles) full.appendChild(makeDropdown('artigos', articles.label, (panel) => siteRows(panel, articles.items)));
           for (const item of site.bar) full.appendChild(siteBarLink(item));
           links.appendChild(full);
           // Compacto (mesmos dados, uma só apresentação): Menu ▾ com tudo.
@@ -685,6 +688,7 @@ export const HEADER_NAV = String.raw`
             panel.appendChild(navOut(site.journey.url, '', site.journey.label));
             if (site.states.length > 0) { panel.appendChild(navEl('hr', { class: 'o-dd-sep' })); panel.appendChild(navEl('p', { class: 'o-dd-h' }, NAV_STATES_LABEL)); siteStates(panel); }
             if (site.categories.length > 0) { panel.appendChild(navEl('hr', { class: 'o-dd-sep' })); panel.appendChild(navEl('p', { class: 'o-dd-h' }, site.categoriesLabel)); siteRows(panel, site.categories); }
+            if (articles) { panel.appendChild(navEl('hr', { class: 'o-dd-sep' })); panel.appendChild(navEl('p', { class: 'o-dd-h' }, articles.label)); siteRows(panel, articles.items); }
             if (site.bar.length > 0) { panel.appendChild(navEl('hr', { class: 'o-dd-sep' })); for (const item of site.bar) panel.appendChild(navOut(item.url, '', item.label)); }
           }));
           links.appendChild(compact);
@@ -746,7 +750,7 @@ export const HEADER_NAV = String.raw`
           if (site) {
             // Os blocos do menu do site, na ordem e com os títulos publicados: os links do "Comprar" à vista; Categorias, Estados e Regiões em accordion.
             for (const block of site.blocks) {
-              if (block.kind === 'primary') {
+              if (block.kind === 'primary' || block.kind === 'articles') {
                 section.appendChild(navEl('p', { class: 'o-nav-title' }, block.label));
                 for (const item of block.items) section.appendChild(navOut(item.url, '', item.label));
               } else {

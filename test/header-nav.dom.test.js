@@ -409,17 +409,19 @@ test('idempotent and Turbo-safe: repeated syncs keep exactly one header; a fresh
   assert.equal(t.all('[data-origens-nav="desktop"]').length, 1, 'back on the product page it mounts again');
 });
 
-test('the config is cached for the session (v3 key): a second page load inside the window does not fetch it again; an expired entry is refetched', async () => {
+test('the config is cached for the session (v4 key): a second page load inside the window does not fetch it again; an expired entry is refetched', async () => {
   const first = setup(); await tick(300);
-  const stored = { 'origens:nav:v3': first.w.sessionStorage.getItem('origens:nav:v3') };
-  assert.ok(stored['origens:nav:v3']);
+  const stored = { 'origens:nav:v4': first.w.sessionStorage.getItem('origens:nav:v4') };
+  assert.ok(stored['origens:nav:v4']);
   const second = setup({ carry: stored }); await tick(300);
   assert.equal(second.navFetches().length, 0); assert.ok(second.q('[data-origens-nav="desktop"]'));
-  const stale = JSON.parse(stored['origens:nav:v3']); stale.at = Date.now() - 10 * 60 * 1000;
-  const third = setup({ carry: { 'origens:nav:v3': JSON.stringify(stale) } }); await tick(300);
+  const stale = JSON.parse(stored['origens:nav:v4']); stale.at = Date.now() - 10 * 60 * 1000;
+  const third = setup({ carry: { 'origens:nav:v4': JSON.stringify(stale) } }); await tick(300);
   assert.equal(third.navFetches().length, 1);
-  const old = setup({ carry: { 'origens:nav:v2': stored['origens:nav:v3'] } }); await tick(300);
-  assert.equal(old.navFetches().length, 1, 'an entry from the old contract is never read');
+  for (const previous of ['origens:nav:v2', 'origens:nav:v3']) {
+    const old = setup({ carry: { [previous]: stored['origens:nav:v4'] } }); await tick(300);
+    assert.equal(old.navFetches().length, 1, 'an entry from the old contract is never read: ' + previous);
+  }
 });
 
 test('not mounted at all on a page the loader does not cover (allowlist mode, other path)', async () => {
@@ -713,6 +715,39 @@ test('site header on the phone: "Encontre aqui a sua cidade" first, then the sit
   const states = [...menu.querySelectorAll('.o-acc')][1];
   assert.equal(states.querySelector('.o-acc-list').hidden, true);
   assert.deepEqual([...states.querySelectorAll('a')].map((a) => a.textContent), ['Paraná', 'Ver estados']);
+});
+
+// "Artigos ▾": o gateway entrega o bloco "articles" (Canecas, Ecobags) no lugar dos links soltos; o topo desenha o dropdown e o menu do celular a lista.
+const ARTICLES = { kind: 'articles', label: 'Artigos', items: [{ label: 'Canecas', url: SF + '/sul/canecas' }, { label: 'Ecobags', url: SF + '/sul/ecobags' }] };
+const WITH_ARTICLES = {
+  ...CONFIG,
+  site: {
+    ...SITE,
+    bar: [{ label: 'Personalize', url: SF + '/sul/personalizar' }, SITE.bar[1]],
+    blocks: [{ kind: 'primary', label: 'Comprar', items: [{ label: 'Personalize', url: SF + '/sul/personalizar' }] }, SITE.blocks[1], ARTICLES, SITE.blocks[2]]
+  }
+};
+
+test('site header: "Artigos ▾" sits right after Categorias, before the bar\'s links, and lists one page per article kind (Canecas, Ecobags)', async () => {
+  const t = setup({ config: WITH_ARTICLES }); await tick(300);
+  const full = t.q('[data-origens-nav="desktop"] .o-nav-full');
+  assert.deepEqual([...full.children].map((n) => (n.matches('a') ? 'a:' + n.textContent : 'dd:' + n.querySelector('button').textContent.trim())), ['a:Sua cidade', 'dd:Estados', 'dd:Categorias', 'dd:Artigos', 'a:Personalize', 'a:Natal']);
+  const panel = dd(t, 'artigos').querySelector('.o-dd-panel');
+  assert.deepEqual([...panel.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]), [['Canecas', SF + '/sul/canecas'], ['Ecobags', SF + '/sul/ecobags']]);
+  assert.equal(panel.querySelector('a').getAttribute('data-origens-nav'), 'link', 'our link: the cart travels with it');
+  assert.equal(panel.hidden, true);
+  click(t, dd(t, 'artigos').querySelector('button')); assert.equal(panel.hidden, false); assert.equal(ddOpen(t, 'regioes'), false, 'one dropdown open at a time');
+  // Compact: the Menu ▾ gets an "Artigos" heading between Categorias and the bar's links.
+  const compact = t.q('[data-origens-nav="desktop"] .o-nav-compact [data-dd="menu"] .o-dd-panel');
+  assert.deepEqual(texts(compact.querySelectorAll('.o-dd-h')), ['Estados', 'Categorias', 'Artigos']);
+  assert.ok(compact.querySelector('a[href="' + SF + '/sul/ecobags"]'));
+});
+
+test('site header on the phone: the "Artigos" block stays in view under its title (Canecas, Ecobags), between Categorias and Estados, like the site menu', async () => {
+  const t = setup({ config: WITH_ARTICLES }); await tick(300);
+  const menu = t.q('[data-origens-nav="menu"]');
+  assert.deepEqual([...menu.children].map((n) => (n.matches('.o-acc') ? 'acc:' + n.querySelector('button').textContent.trim() : n.tagName.toLowerCase() + ':' + n.textContent)), ['a:Encontre aqui a sua cidade', 'p:Comprar', 'a:Personalize', 'acc:Categorias', 'p:Artigos', 'a:Canecas', 'a:Ecobags', 'acc:Estados do Sul']);
+  assert.equal(menu.querySelector('a[href="' + SF + '/sul/canecas"]').getAttribute('data-origens-nav'), 'link');
 });
 
 test('site header: an invalid "site" (a link off the storefront) is ignored and the top/more layout stays; the rest of the payload still mounts', async () => {
