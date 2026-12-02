@@ -129,6 +129,58 @@ test('contract: a collection url that is the storefront page of this region beco
   assert.deepEqual(normalizeNavbar(GOOD), CLEAN, 'INK urls: unchanged contract');
 });
 
+test('contract "site": "Artigos" — the loose links leave `bar` and "Comprar" and come back as one "articles" block after "categories"; fewer than two, or a bad shape, leaves the loose links (and the site) alone', () => {
+  const SF = 'https://www.useorigens.com.br';
+  const OUT = 'https://useorigens.com.br';
+  const canecas = { label: 'Canecas', url: SF + '/sul/canecas' };
+  const ecobags = { label: 'Ecobags', url: SF + '/sul/ecobags' };
+  const personalize = { label: 'Personalize', url: SF + '/sul/personalizar' };
+  const natal = { label: 'Natal', url: SF + '/sul/colecoes/natal' };
+  const site = {
+    journey: { label: 'Sua cidade', menuLabel: 'Encontre aqui a sua cidade', url: SF + '/sul#sua-cidade' },
+    states: [{ label: 'Paraná', url: SF + '/sul/pr', badge: 'PR' }],
+    categoriesLabel: 'Categorias',
+    categories: [natal],
+    bar: [personalize, natal, canecas, ecobags],
+    blocks: [{ kind: 'primary', label: 'Comprar', items: [personalize, canecas, ecobags] }, { kind: 'categories', label: 'Categorias', items: [natal] }, { kind: 'states', label: 'Estados do Sul', items: [{ label: 'Paraná', url: SF + '/sul/pr' }] }],
+    articles: { label: 'Artigos', items: [canecas, ecobags] }
+  };
+  const abs = (item) => ({ ...item, url: item.url.replace(SF, OUT) });
+  const out = normalizeNavbar({ ...GOOD, site }).site;
+  assert.deepEqual(out.bar.map((i) => i.label), ['Personalize', 'Natal'], 'no loose Canecas/Ecobags next to the dropdown');
+  assert.deepEqual(out.blocks.map((b) => [b.kind, b.label, b.items.map((i) => i.label)]), [['primary', 'Comprar', ['Personalize']], ['categories', 'Categorias', ['Natal']], ['articles', 'Artigos', ['Canecas', 'Ecobags']], ['states', 'Estados do Sul', ['Paraná']]]);
+  assert.deepEqual(out.blocks[2].items, [abs(canecas), abs(ecobags)], 'every address on the storefront origin');
+  assert.equal('articles' in out, false, 'the block is the contract; no second copy');
+
+  // "Comprar" hidden: the storefront made the articles its "primary" block. It leaves, and "articles" takes the place after "categories".
+  const noComprar = { ...site, bar: [natal, canecas, ecobags], blocks: [{ kind: 'categories', label: 'Categorias', items: [natal] }, { kind: 'primary', label: 'Artigos', items: [canecas, ecobags] }, site.blocks[2]] };
+  assert.deepEqual(normalizeNavbar({ ...GOOD, site: noComprar }).site.blocks.map((b) => b.kind), ['categories', 'articles', 'states']);
+  // No "categories" either: right after "primary"; no "primary" at all: first.
+  const onlyPrimary = { ...site, blocks: [site.blocks[0], site.blocks[2]] };
+  assert.deepEqual(normalizeNavbar({ ...GOOD, site: onlyPrimary }).site.blocks.map((b) => b.kind), ['primary', 'articles', 'states']);
+  const onlyStates = { ...site, blocks: [site.blocks[2]] };
+  assert.deepEqual(normalizeNavbar({ ...GOOD, site: onlyStates }).site.blocks.map((b) => b.kind), ['articles', 'states']);
+
+  // One article only (a region with one kind): nothing to choose from, the loose link stays where it is.
+  const one = normalizeNavbar({ ...GOOD, site: { ...site, bar: [personalize, canecas], blocks: [{ kind: 'primary', label: 'Comprar', items: [personalize, canecas] }], articles: { label: 'Artigos', items: [canecas] } } }).site;
+  assert.deepEqual(one.bar.map((i) => i.label), ['Personalize', 'Canecas']);
+  assert.deepEqual(one.blocks.map((b) => b.kind), ['primary']);
+  // An article off the storefront drops alone (and with one left the loose links stay); a malformed `articles` never drops the site.
+  const offsite = normalizeNavbar({ ...GOOD, site: { ...site, articles: { label: 'Artigos', items: [canecas, { label: 'Fora', url: 'https://evil.example/x' }] } } }).site;
+  assert.deepEqual(offsite.bar.map((i) => i.label), ['Personalize', 'Natal', 'Canecas', 'Ecobags']);
+  for (const bad of ['x', 7, { label: '', items: [canecas, ecobags] }, { label: 'Artigos', items: 'x' }, { label: 'Artigos' }, null]) {
+    const r = normalizeNavbar({ ...GOOD, site: { ...site, articles: bad } });
+    assert.ok(r && r.site, 'the site stays: ' + JSON.stringify(bad));
+    assert.deepEqual(r.site.bar.map((i) => i.label), ['Personalize', 'Natal', 'Canecas', 'Ecobags'], 'loose links untouched');
+    assert.equal(r.site.blocks.some((b) => b.kind === 'articles'), false);
+  }
+  // An old payload (no `articles` at all) comes out exactly as before.
+  const { articles, ...old } = site;
+  assert.deepEqual(normalizeNavbar({ ...GOOD, site: old }).site.blocks.map((b) => b.kind), ['primary', 'categories', 'states']);
+  // The storefront never sends the new kind itself: it stays refused (a block kind this Worker does not know drops the site, as before).
+  assert.deepEqual(normalizeNavbar({ ...GOOD, site: { ...old, blocks: [{ kind: 'articles', label: 'Artigos', items: [canecas, ecobags] }] } }), CLEAN);
+});
+
 test('contract "site": the storefront header passes through with every address on the storefront (www or not -> the store origin); a bad item drops alone; a broken block drops "site" whole, never the navbar', () => {
   const SF = 'https://www.useorigens.com.br';
   const site = {

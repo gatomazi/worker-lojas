@@ -63,11 +63,13 @@ export function menuSections(site) {
 
 // Computador: a navegação inline (≥ 1100 px) e, abaixo disso, um único "Menu ▾".
 export function desktopNav(site) {
+  const articles = site.blocks.find((b) => b.kind === 'articles'); // "Artigos ▾" (Canecas, Ecobags), depois de Categorias como no site
   const more = site.statesMore ? '<li><a class="oa-r oa-all" href="' + esc(site.statesMore) + '"><span class="oa-rt">Ver todos os estados</span></a></li>' : '';
   const inline = '<nav class="oa-inline" aria-label="Principal">'
     + link(site.journey)
     + (site.states.length > 0 ? dropdown('Estados', list(site.states, more)) : '')
     + (site.categories.length > 0 ? dropdown(site.categoriesLabel, list(site.categories), 'oa-dd-wide') : '')
+    + (articles ? dropdown(articles.label, list(articles.items)) : '')
     + site.bar.map((b) => link(b)).join('')
     + '<span class="oa-sep" aria-hidden="true"></span>' + nativeLinks('oa-l oa-n') + '</nav>';
   const compact = '<div class="oa-compact">' + dropdown('Menu', menuSections(site), 'oa-dd-menu') + '</div>';
