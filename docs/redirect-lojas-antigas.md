@@ -39,3 +39,48 @@ npx wrangler deploy -c wrangler.norte.legado.resolved.toml --var ...    # idem c
 ```
 
 **Rollback:** `npx wrangler rollback <versão anterior> --name use-<loja>-widget`. O KV pode ficar, porque sem `LEGACY_REDIRECT` ninguém o lê.
+
+## Domínio antigo da Use Sul (`www.usesul.com.br/usesul`)
+
+A Use Sul é a própria loja única: em 16/10/2026 ela passou para `loja.useorigens.com.br/useorigens` (`SINGLE_STORE_DOMAIN=next`) e o domínio antigo só redireciona
+(`src/domain-move.js`). Diferente do Norte e do Centro-Oeste, aqui **não há mapa no KV**: é a mesma loja, e o caminho vai inteiro com os parâmetros.
+
+Conferido ao vivo em 03/12/2026 (`curl -I`, seguindo cada salto):
+
+| Pedido no domínio antigo | Cadeia |
+|---|---|
+| `/usesul`, `/usesul/`, `/`, `/usesul/products` | 302 → home da loja na INK (`loja.useorigens.com.br/useorigens`). **Termina na INK, não em `/sul`.** |
+| `/usesul/product/<slug>` e as outras páginas | 302 → o mesmo caminho no domínio novo |
+| `/usesul/collections/<uf>` e `<modelo>` (rs, sc, pr…; territorio, legado…) | 302 → domínio novo → 301 (`old-collections.js`, só se a INK responde 404) → `https://useorigens.com.br/sul/rs` → 301 para o www → 200 (3 saltos) |
+| `/usesul/collections/<coleção que a INK tem>` (ex.: `fala-daqui`) | 302 → página da coleção na INK |
+| `/usesul/collections` (sem slug) | 302 → 404 na INK |
+
+### O que muda com este PR (nada muda sem a variável)
+
+- **`FORMER_HOME_REDIRECT=on`** (padrão desligado; só o valor exato `on` liga): no domínio **antigo**, a raiz e `/usesul/products` vão para a home da região no storefront
+  (`https://www.useorigens.com.br/sul`, ou `/norte` e `/centro-oeste` se o cookie ou `?origens_r=` do visitante for outra região), como o Norte e o Centro-Oeste antigos já fazem.
+  Só os parâmetros de campanha (`utm_*`, `fbclid`, `gclid`…) seguem. GET/HEAD; outros métodos continuam no redirect de sempre. A home da INK no domínio novo, produto, coleções,
+  pedidos, carrinho e checkout **não mudam**. O status segue `DOMAIN_MOVE_STATUS` (302, ou 301). O health mostra `former_home_redirect`.
+  É a ideia de 04/10 de levar quem chega por `usesul.com.br/usesul` à home do storefront, limitada ao domínio antigo (onde já é tudo redirect; o risco de Turbo/CORS da home da INK não existe).
+- **Sem o salto do www** no redirect de coleção antiga: o `Location` já aponta para `https://www.useorigens.com.br/...` (campo `redirectOrigin` em `stores.js`). `storefront`, usado nas APIs e na validação de links, não mudou.
+- Ficou como está: o 302 e a cadeia de 2 saltos das coleções (a checagem de 404 precisa perguntar à INK, então não dá para encurtar no domínio antigo sem chamá-la). O Norte e o Centro-Oeste antigos ainda apontam para o domínio sem www (um salto a mais).
+
+### Deploy (dono)
+
+```bash
+# 1. veja as --var da versão no ar e repita TODAS (o deploy troca o conjunto de variáveis; SINGLE_STORE_DOMAIN="next" já está no [vars] de wrangler.production.toml)
+npx wrangler versions view <versão no ar> --name use-sul-widget
+# 2. ligar a raiz do domínio antigo → storefront (tudo o mais igual ao que está no ar)
+npx wrangler deploy -c wrangler.production.toml --var ...mesmas... --var FORMER_HOME_REDIRECT:on
+# 3. conferir
+curl -sI https://www.usesul.com.br/usesul | grep -i "^location\|^x-origens"   # Location: https://www.useorigens.com.br/sul + x-origens-moved-to: storefront
+curl -s https://www.usesul.com.br/__origens/health | grep -o '"former_home_redirect":[a-z]*'
+```
+
+**Rollback:** `npx wrangler rollback <versão anterior> --name use-sul-widget` (ou redeploy sem `FORMER_HOME_REDIRECT`).
+
+### 302 → 301 e mudança de endereço (decisão do dono, não é código)
+
+Todos os redirects dos domínios antigos são 302, então o Google mantém as URLs antigas indexadas. Passar para permanente é só variável de deploy:
+`--var DOMAIN_MOVE_STATUS:301` (Sul) e `--var LEGACY_REDIRECT_STATUS:301` (Norte e Centro-Oeste). Faça depois de conferir os destinos (o 301 fica no cache do navegador e é difícil de desfazer),
+e só então peça a mudança de endereço no Search Console (a ferramenta exige 301 em todo o domínio antigo). Sem isso, o ganho de ter a raiz apontando para `/sul` aparece devagar.

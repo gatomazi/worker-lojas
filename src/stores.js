@@ -5,6 +5,8 @@
 //   region         slug da região no storefront (caminhos /api/navbar/<region>, /api/cidades/<region> e a base <storefrontBase>)
 //   inkHost/inkBase host público e prefixo dos caminhos da loja na INK (produto: <inkBase>/product/<slug>; coleções: <inkBase>/collections/<slug>)
 //   storefront     origem canônica do storefront (logo, cidades e busca textual)
+//   redirectOrigin a mesma origem COM www, só para o `Location` dos redirects: o domínio sem www responde 301 para o www, e apontar direto poupa um salto.
+//                  Os fetches de API e a validação de links seguem em `storefront`.
 //   navbarApi      configuração pública enxuta do CMS (grupos `top` e `more` de coleções + estados fixos), lida SOMENTE pelo Worker no servidor
 //   promotionsApi  cupons e promoções publicados no CMS (contrato v1), lidos SOMENTE pelo Worker no servidor
 //   inkThemeApi    tema da compra na INK publicado no CMS (contrato v1, src/theme.js), lido SOMENTE pelo Worker no servidor
@@ -26,6 +28,7 @@ export const STORES = Object.freeze({
     inkHost: 'www.usesul.com.br',
     inkBase: '/usesul',
     storefront: 'https://useorigens.com.br',
+    redirectOrigin: 'https://www.useorigens.com.br',
     storefrontBase: '/sul',
     navbarApi: '/api/navbar/sul',
     promotionsApi: '/api/promotions/sul',
@@ -52,6 +55,7 @@ export const STORES = Object.freeze({
     inkHost: 'www.usenorte.com.br',
     inkBase: '/usenorte',
     storefront: 'https://useorigens.com.br',
+    redirectOrigin: 'https://www.useorigens.com.br',
     storefrontBase: '/norte',
     navbarApi: '/api/navbar/norte',
     promotionsApi: '/api/promotions/norte',
@@ -75,6 +79,7 @@ export const STORES = Object.freeze({
     inkHost: 'www.usecentro.com.br',
     inkBase: '/usecentro',
     storefront: 'https://useorigens.com.br',
+    redirectOrigin: 'https://www.useorigens.com.br',
     storefrontBase: '/centro-oeste',
     navbarApi: '/api/navbar/centro-oeste',
     promotionsApi: '/api/promotions/centro-oeste',

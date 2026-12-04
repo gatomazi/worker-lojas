@@ -15,7 +15,7 @@ import { createKitGateway, KIT_PATH } from './kit-gateway.js';
 import { createProductWaitGateway, PRODUCT_WAIT_PATH } from './product-wait-gateway.js';
 import { parseScopeMode, inScope, isCatalogProductPath, CATALOG_MODE, shellPageKind, shellEnabled } from './scope.js';
 import { resolveStore, withInkDomain, productPagePattern, parseServedRegions, storeView, visitorRegion, regionCookie, clientStore } from './stores.js';
-import { onFormerHost, domainMoveRedirect } from './domain-move.js';
+import { onFormerHost, domainMoveRedirect, formerHomeOn } from './domain-move.js';
 import { legacyRedirect, legacyRedirectOn } from './legacy-redirect.js';
 import { oldCollectionRedirect } from './old-collections.js';
 import { THEME_PATH, SURFACES, SURFACE_FEATURE, createThemeSource, activeSurfaces, buildThemeCss, themeQuery, themeLinkTag, parseSurfaceParam, checkoutPageKind, accountPageKind, ACCOUNT_CSS_ONLY, incentiveAttr } from './theme.js';
@@ -333,6 +333,8 @@ export function createWorker(upstream, { gateway = null, cartRefs = createCartRe
           ink_host: store ? store.inkHost : null,
           ink_domain_status: domain.status,
           former_ink_host: store?.formerInk ? store.formerInk.host : null,
+          // A raiz do domínio antigo vai para a home da região no storefront (domain-move.js, FORMER_HOME_REDIRECT=on); só faz sentido com o domínio novo.
+          former_home_redirect: Boolean(store?.formerInk) && formerHomeOn(env),
           // Loja antiga redirecionando para a loja única (legacy-redirect.js) e se o mapa de produtos está ligado (nunca o conteúdo).
           legacy_redirect: legacyRedirectOn(env, store),
           legacy_map_bound: Boolean(env.LEGACY_MAP),

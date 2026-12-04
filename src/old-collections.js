@@ -24,10 +24,10 @@ const UF_STORE = new Map(Object.values(STORES).flatMap((store) => store.ufs.map(
 export function oldCollectionTarget(slug, store) {
   if (UF_STORE.has(slug)) {
     const region = UF_STORE.get(slug);
-    return new URL(region.storefront + region.storefrontBase + '/' + slug);
+    return new URL(region.redirectOrigin + region.storefrontBase + '/' + slug);
   }
   if (Object.hasOwn(FAMILIES, slug)) {
-    const target = new URL(store.storefront + store.storefrontBase + '/busca');
+    const target = new URL(store.redirectOrigin + store.storefrontBase + '/busca');
     target.searchParams.set('q', FAMILIES[slug]);
     return target;
   }

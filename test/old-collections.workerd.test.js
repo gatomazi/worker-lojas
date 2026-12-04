@@ -32,13 +32,13 @@ test('a state by its old code goes to its state page in its region, permanently,
   const { mf } = await worker();
   const rs = await go(mf, '/collections/rs?utm_source=google&variant=9');
   assert.equal(rs.status, 301);
-  assert.equal(rs.headers.get('location'), sul.storefront + '/sul/rs?utm_source=google');
+  assert.equal(rs.headers.get('location'), sul.redirectOrigin + '/sul/rs?utm_source=google');
   const am = await go(mf, '/collections/am/');
   assert.equal(am.status, 301);
-  assert.equal(am.headers.get('location'), sul.storefront + '/norte/am');
+  assert.equal(am.headers.get('location'), sul.redirectOrigin + '/norte/am');
   const df = await go(mf, '/collections/df', 'HEAD');
   assert.equal(df.status, 301);
-  assert.equal(df.headers.get('location'), sul.storefront + '/centro-oeste/df');
+  assert.equal(df.headers.get('location'), sul.redirectOrigin + '/centro-oeste/df');
 });
 
 test('an old design collection goes to the storefront search for that design', async () => {
@@ -47,7 +47,7 @@ test('an old design collection goes to the storefront search for that design', a
     const res = await go(mf, '/collections/' + slug);
     assert.equal(res.status, 301, slug);
     const target = new URL(res.headers.get('location'));
-    assert.equal(target.origin + target.pathname, sul.storefront + '/sul/busca');
+    assert.equal(target.origin + target.pathname, sul.redirectOrigin + '/sul/busca');
     assert.equal(target.searchParams.get('q'), name);
   }
 });
