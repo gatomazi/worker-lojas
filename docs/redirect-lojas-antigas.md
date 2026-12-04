@@ -65,6 +65,13 @@ Conferido ao vivo em 03/12/2026 (`curl -I`, seguindo cada salto):
 - **Sem o salto do www** no redirect de coleção antiga: o `Location` já aponta para `https://www.useorigens.com.br/...` (campo `redirectOrigin` em `stores.js`). `storefront`, usado nas APIs e na validação de links, não mudou.
 - Ficou como está: o 302 e a cadeia de 2 saltos das coleções (a checagem de 404 precisa perguntar à INK, então não dá para encurtar no domínio antigo sem chamá-la). O Norte e o Centro-Oeste antigos ainda apontam para o domínio sem www (um salto a mais).
 
+### No ar desde 04/12/2026
+
+`FORMER_HOME_REDIRECT=on` está publicado no `use-sul-widget` (versão `6b29f058`; rollback `89596dc1`, a anterior, sem a variável). Conferido ao vivo: `/usesul`, `/`, `/usesul/products` →
+302 `https://www.useorigens.com.br/sul` (`x-origens-moved-to: storefront`); `utm_*`/`fbclid` seguem e o resto cai; `?origens_r=norte` → `/norte`; produto, coleção da INK, `POST` e a loja nova
+(`loja.useorigens.com.br`) iguais ao de antes; coleção antiga `rs` em 2 saltos. A variável também está em `wrangler.production.toml`: sem isso o `release-tema.sh` para ("existe na produção e não no TOML")
+e os outros releases a desligariam. Para desligar: apague a linha e publique, ou `wrangler rollback`.
+
 ### Deploy (dono)
 
 ```bash

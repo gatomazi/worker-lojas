@@ -76,6 +76,7 @@ test('production TOML declares exactly the authorised Worker routes on the new d
   const account = ['loja.useorigens.com.br/useorigens/store_sessions/new*', 'loja.useorigens.com.br/useorigens/exchanges_and_returns*'];
   assert.deepEqual([...patterns].sort(), [...moved, 'www.usesul.com.br/*', ...checkout, ...account].sort(), 'the with-Worker half of the final route plan, on the new host, plus the old host, the two checkout screens, the order confirmation and the account pages');
   assert.match(prod, /^SINGLE_STORE_DOMAIN = "next"$/m, 'the old host only redirects with the domain switch on');
+  assert.match(prod, /^FORMER_HOME_REDIRECT = "on"$/m, 'the old root redirect is live (04/12/2026); it lives in the TOML so no release drops it');
   // Nunca uma rota que ponha o Worker no caminho da compra ou do login; a exclusão (`/useorigens/*`, sem Worker) vive na zona, não no deploy.
   // Exceções únicas: as duas telas de documento do checkout e a TELA do login (tema, só CSS). Nenhum envio do checkout ou do login, nenhum carrinho.
   for (const pattern of patterns.filter((p) => !checkout.includes(p) && !account.includes(p))) assert.doesNotMatch(pattern, /cart|checkout|store_sessions/, pattern);
