@@ -93,3 +93,66 @@ test('the old Norte store sends a mapped product straight to the new domain when
   // A loja antiga continua no domínio dela (SINGLE_STORE_DOMAIN não a move).
   assert.equal((await (await mf.dispatchFetch('https://' + norte.inkHost + '/__origens/health')).json()).ink_host, norte.inkHost);
 });
+
+// FORMER_HOME_REDIRECT=on: só a raiz e a listagem do domínio ANTIGO vão para a home da região no storefront (como o Norte e o Centro-Oeste antigos).
+const WWW = 'https://www.useorigens.com.br';
+const SINGLE = { STORE_ID: 'sul', SINGLE_STORE_DOMAIN: 'next', SERVE_REGIONS: 'sul,norte,centro-oeste' };
+
+test('with FORMER_HOME_REDIRECT=on the old Sul root and listing go to the region home of the storefront; everything else is untouched', async () => {
+  const { mf, seen } = await worker({ ...SINGLE, FORMER_HOME_REDIRECT: 'on' });
+  const old = (path, init) => go(mf, 'https://' + sul.inkHost + path, init);
+  for (const path of ['/usesul', '/usesul/', '/', '/usesul/products', '/usesul/products/']) {
+    const res = await old(path);
+    assert.equal(res.status, 302, path);
+    assert.equal(res.headers.get('location'), WWW + '/sul', path);
+    assert.equal(res.headers.get('x-origens-moved-to'), 'storefront', path);
+  }
+  // Só os parâmetros de campanha seguem; os da INK (variante, cupom) não fazem sentido na vitrine.
+  assert.equal((await old('/usesul?utm_source=google&utm_medium=organic&coupon=X&variant=9')).headers.get('location'), WWW + '/sul?utm_source=google&utm_medium=organic');
+  // O host sem www do domínio antigo também.
+  assert.equal((await go(mf, 'https://usesul.com.br/usesul')).headers.get('location'), WWW + '/sul');
+  // A região do visitante (link ou cookie do domínio antigo) escolhe a home.
+  assert.equal((await old('/usesul', { headers: { cookie: 'origens_r=norte' } })).headers.get('location'), WWW + '/norte');
+  assert.equal((await old('/usesul?origens_r=centro-oeste', { headers: { cookie: 'origens_r=norte' } })).headers.get('location'), WWW + '/centro-oeste');
+  assert.equal((await old('/usesul', { headers: { cookie: 'origens_r=desconhecida' } })).headers.get('location'), WWW + '/sul');
+  // Tudo o que não é a raiz nem a listagem continua indo para o MESMO caminho no domínio novo, com todos os parâmetros (o redirect do produto é o de antes).
+  for (const [path, location] of [
+    ['/usesul/product/acara-origem-pa-123?variant=99&utm_source=meta', NEW + '/useorigens/product/acara-origem-pa-123?variant=99&utm_source=meta'],
+    ['/usesul/collections/fala-daqui', NEW + '/useorigens/collections/fala-daqui'],
+    ['/usesul/collections/rs', NEW + '/useorigens/collections/rs'],
+    ['/usesul/about', NEW + '/useorigens/about'],
+    ['/usesul/orders/ABC123', NEW + '/useorigens/orders/ABC123'],
+    ['/usesul/cart', NEW + '/useorigens/cart'],
+    ['/checkout?step=2', NEW + '/checkout?step=2'],
+    ['/usesul-outra', NEW + '/usesul-outra']
+  ]) {
+    const res = await old(path);
+    assert.equal(res.status, 302, path);
+    assert.equal(res.headers.get('location'), location, path);
+    assert.equal(res.headers.get('x-origens-moved-to'), null, path);
+  }
+  // Método que não é GET/HEAD segue o redirect de sempre (307 para o mesmo caminho no domínio novo).
+  const post = await old('/usesul', { method: 'POST', body: 'a=1' });
+  assert.equal(post.status, 307);
+  assert.equal(post.headers.get('location'), NEW + '/useorigens');
+  assert.deepEqual(seen, [], 'the old domain never reaches INK');
+  // O health mostra que está ligado.
+  assert.equal((await (await mf.dispatchFetch('https://' + sul.inkHost + '/__origens/health')).json()).former_home_redirect, true);
+});
+
+test('FORMER_HOME_REDIRECT is off by default and only the exact value "on" turns it on; the permanent status follows DOMAIN_MOVE_STATUS', async () => {
+  for (const value of [undefined, '', 'off', 'storefront', 'true']) {
+    const { mf } = await worker({ ...SINGLE, ...(value === undefined ? {} : { FORMER_HOME_REDIRECT: value }) });
+    assert.equal((await go(mf, 'https://' + sul.inkHost + '/usesul')).headers.get('location'), NEW + '/useorigens', String(value));
+    assert.equal((await (await mf.dispatchFetch('https://' + sul.inkHost + '/__origens/health')).json()).former_home_redirect, false, String(value));
+  }
+  const { mf: permanent } = await worker({ ...SINGLE, FORMER_HOME_REDIRECT: 'on', DOMAIN_MOVE_STATUS: '301' });
+  const res = await go(permanent, 'https://' + sul.inkHost + '/usesul');
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), WWW + '/sul');
+  // A home da INK no domínio NOVO não é tocada pela variável (só o domínio antigo redireciona).
+  const { mf: next, seen } = await worker({ ...SINGLE, FORMER_HOME_REDIRECT: 'on' });
+  const home = await go(next, NEW + '/useorigens');
+  assert.equal(home.status, 200);
+  assert.equal(seen[0], NEW + '/useorigens');
+});
