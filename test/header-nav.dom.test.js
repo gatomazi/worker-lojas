@@ -409,17 +409,17 @@ test('idempotent and Turbo-safe: repeated syncs keep exactly one header; a fresh
   assert.equal(t.all('[data-origens-nav="desktop"]').length, 1, 'back on the product page it mounts again');
 });
 
-test('the config is cached for the session (v4 key): a second page load inside the window does not fetch it again; an expired entry is refetched', async () => {
+test('the config is cached for the session (v5 key): a second page load inside the window does not fetch it again; an expired entry is refetched', async () => {
   const first = setup(); await tick(300);
-  const stored = { 'origens:nav:v4': first.w.sessionStorage.getItem('origens:nav:v4') };
-  assert.ok(stored['origens:nav:v4']);
+  const stored = { 'origens:nav:v5': first.w.sessionStorage.getItem('origens:nav:v5') };
+  assert.ok(stored['origens:nav:v5']);
   const second = setup({ carry: stored }); await tick(300);
   assert.equal(second.navFetches().length, 0); assert.ok(second.q('[data-origens-nav="desktop"]'));
-  const stale = JSON.parse(stored['origens:nav:v4']); stale.at = Date.now() - 10 * 60 * 1000;
-  const third = setup({ carry: { 'origens:nav:v4': JSON.stringify(stale) } }); await tick(300);
+  const stale = JSON.parse(stored['origens:nav:v5']); stale.at = Date.now() - 10 * 60 * 1000;
+  const third = setup({ carry: { 'origens:nav:v5': JSON.stringify(stale) } }); await tick(300);
   assert.equal(third.navFetches().length, 1);
   for (const previous of ['origens:nav:v2', 'origens:nav:v3']) {
-    const old = setup({ carry: { [previous]: stored['origens:nav:v4'] } }); await tick(300);
+    const old = setup({ carry: { [previous]: stored['origens:nav:v5'] } }); await tick(300);
     assert.equal(old.navFetches().length, 1, 'an entry from the old contract is never read: ' + previous);
   }
 });
@@ -856,4 +856,118 @@ test('phone: the field "types" what the search finds, with the storefront\'s wor
   await tick(1800 + 45 * 5 + 300 + 85 * 2 + 150); // held, "lugar" erased, gap, "te" typed
   assert.match(hint(), /^Busque por te/);
   t.w.close();
+});
+
+// ── "Produtos" no celular (site.mega): em camadas, dentro da seção do menu lateral nativo ────────────────────────────────────────────────────────
+const PICT = (n) => 'https://www.useorigens.com.br/_next/image?url=' + encodeURIComponent('https://gcp-images.majestic.ink.rsvcloud.com/images/product_v2/main_image/' + n + '.jpg') + '&w=256&q=70';
+const MEGA = {
+  label: 'Produtos',
+  categories: [
+    { id: 'seu-lugar', kind: 'places', label: 'Seu Lugar', url: SF + '/sul/colecoes/seu-lugar', detail: 'Todas as cidades do Sul', subcategories: [], thumbs: [{ name: 'Curitiba · PR', url: SF + '/sul/pr/curitiba', image: PICT('a') }],
+      places: [
+        { uf: 'PR', label: 'Paraná', url: SF + '/sul/pr', detail: '399 cidades', cities: [{ label: 'Curitiba', url: SF + '/sul/pr/curitiba' }, { label: 'Londrina', url: SF + '/sul/pr/londrina' }] },
+        { uf: 'RS', label: 'Rio Grande do Sul', url: SF + '/sul/rs', detail: '497 cidades', cities: [{ label: 'Porto Alegre', url: SF + '/sul/rs/porto-alegre' }] }
+      ] },
+    { id: 'fala-daqui', kind: 'collection', label: 'Fala Daqui', url: SF + '/sul/colecoes/fala-daqui', detail: 'Frases & Expressões', places: [], subcategories: [{ label: 'Dizeres', url: SF + '/sul/colecoes/dizeres', detail: 'Frases' }],
+      thumbs: [{ name: 'Produto bom', url: HOST + PATH, image: PICT('b') }] },
+    { id: 'mais-colecoes', kind: 'collection', label: 'Mais coleções', url: null, detail: undefined, places: [], subcategories: [{ label: 'Pré-treino', url: SF + '/sul/colecoes/pre-treino' }], thumbs: [] }
+  ],
+  strip: [{ label: 'Natal', url: SF + '/sul/colecoes/natal' }, { label: 'Kids', url: SF + '/sul/colecoes/kids' }],
+  extra: [{ label: 'Personalize', url: SF + '/sul/personalizar' }]
+};
+const WITH_MEGA = { ...CONFIG, site: { ...SITE, blocks: [SITE.blocks[0], SITE.blocks[1], ARTICLES, SITE.blocks[2]], mega: MEGA } };
+const menuList = (t) => t.q('#navbar-list-mobile');
+const rowOf = (t, id) => t.q('[data-origens-nav="menu"] .o-prod-row[data-category="' + id + '"]');
+
+test('site header on the phone with "Produtos": it takes the place of "Comprar", "Categorias" and "Estados"; the CTA, "Artigos" and the rest of the native menu stay', async () => {
+  const t = setup({ config: WITH_MEGA }); await tick(300);
+  const menu = t.q('[data-origens-nav="menu"]');
+  assert.deepEqual([...menu.children].map((n) => (n.matches('.o-prod') ? 'produtos' : n.matches('.o-prod-screen') ? 'tela' : n.matches('.o-acc') ? 'acc:' + n.querySelector('button').textContent.trim() : n.tagName.toLowerCase() + ':' + n.textContent)), ['a:Encontre aqui a sua cidade', 'produtos', 'tela', 'p:Artigos', 'a:Canecas', 'a:Ecobags']);
+  const root = menu.querySelector('.o-prod');
+  assert.equal(root.querySelector('.o-nav-title').textContent, 'Produtos');
+  assert.deepEqual([...root.querySelectorAll('.o-prod-row')].map((r) => [r.querySelector('.o-prod-name').textContent, r.querySelector('.o-prod-detail') ? r.querySelector('.o-prod-detail').textContent : null]), [['Seu Lugar', 'Todas as cidades do Sul'], ['Fala Daqui', 'Frases & Expressões'], ['Mais coleções', null]]);
+  assert.deepEqual([...root.querySelectorAll('a.o-prod-link')].map((a) => [a.querySelector('.o-prod-name').textContent, a.getAttribute('href')]), [['Personalize', SF + '/sul/personalizar']], 'the page that is not a category is a row of Produtos');
+  assert.deepEqual([...root.querySelectorAll('a.o-prod-chip')].map((a) => a.textContent), ['Natal', 'Kids']);
+  assert.equal(menu.querySelector('.o-prod-screen').hidden, true);
+  assert.equal(t.all('[data-origens-nav="menu"] .o-acc').length, 0, 'no accordion of Categorias or Estados');
+  assert.ok(!menu.textContent.includes('Comprar'));
+  assert.equal(menuList(t).hasAttribute('data-origens-drill'), false);
+});
+
+test('Produtos on the phone: touching a category opens its own screen (the native items and the CTA step aside), the way back returns to the same row, and the choice of state swaps the cities', async () => {
+  const t = setup({ config: WITH_MEGA }); await tick(300);
+  const menu = t.q('[data-origens-nav="menu"]'); const root = menu.querySelector('.o-prod'); const screen = menu.querySelector('.o-prod-screen');
+  const row = rowOf(t, 'seu-lugar');
+  click(t, row);
+  assert.equal(root.hidden, true); assert.equal(screen.hidden, false);
+  assert.equal(menu.querySelector('a.o-cta').hidden, true, 'the CTA steps aside while a category is open');
+  assert.equal(menuList(t).hasAttribute('data-origens-drill'), true, 'the native items are hidden by this attribute (CSS) only while the screen is open');
+  assert.equal(t.doc.activeElement, screen.querySelector('.o-prod-h'), 'the reading position goes to the name');
+  assert.equal(screen.querySelector('.o-prod-h').textContent, 'Seu Lugar');
+  assert.equal(screen.querySelector('a.o-prod-field').getAttribute('href'), SF + '/sul#sua-cidade');
+  const states = [...screen.querySelectorAll('.o-prod-state')];
+  assert.deepEqual(states.map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')]), [['Paraná', 'true'], ['Rio Grande do Sul', 'false']]);
+  const cities = () => [...screen.querySelectorAll('.o-prod-cities')].map((p) => [p.hidden, [...p.querySelectorAll('a .o-prod-name')].map((n) => n.textContent)]);
+  assert.deepEqual(cities(), [[false, ['Curitiba', 'Londrina', 'Todas as cidades de Paraná']], [true, ['Porto Alegre', 'Todas as cidades de Rio Grande do Sul']]]);
+  click(t, states[1]);
+  assert.deepEqual(states.map((b) => b.getAttribute('aria-pressed')), ['false', 'true']);
+  assert.deepEqual(cities().map((c) => c[0]), [true, false]);
+  assert.equal(screen.querySelector('a.o-prod-all').getAttribute('href'), SF + '/sul/colecoes/seu-lugar', 'the way to the whole category is the last row for the cities');
+  click(t, screen.querySelector('.o-prod-back'));
+  assert.equal(root.hidden, false); assert.equal(screen.hidden, true); assert.equal(screen.children.length, 0);
+  assert.equal(menu.querySelector('a.o-cta').hidden, false);
+  assert.equal(menuList(t).hasAttribute('data-origens-drill'), false);
+  assert.equal(t.doc.activeElement, row, 'back on the row it came from');
+  // A category of collections: the way to its page first, then what is inside with what each one is.
+  click(t, rowOf(t, 'fala-daqui'));
+  assert.deepEqual([...screen.querySelectorAll('.o-prod-box > a')].map((a) => [a.getAttribute('href'), a.textContent.replace(/\s+/g, ' ').trim()]), [[SF + '/sul/colecoes/fala-daqui', 'Ver tudo de Fala Daqui'], [SF + '/sul/colecoes/dizeres', 'DizeresFrases']]);
+  // A group with no page of its own has no "Ver tudo".
+  click(t, screen.querySelector('.o-prod-back')); click(t, rowOf(t, 'mais-colecoes'));
+  assert.equal(screen.querySelector('a.o-prod-all'), null);
+});
+
+test('Produtos on the phone: EVERY link to the storefront is ours (the cart goes along), a product of the INK is a plain link, and the pictures are the small ones from the storefront\'s optimizer', async () => {
+  const t = setup({ config: WITH_MEGA }); await tick(300);
+  const menu = t.q('[data-origens-nav="menu"]');
+  for (const id of ['seu-lugar', 'fala-daqui', 'mais-colecoes']) { click(t, rowOf(t, id)); click(t, menu.querySelector('.o-prod-back')); }
+  click(t, rowOf(t, 'fala-daqui'));
+  const all = [...menu.querySelectorAll('.o-prod a'), ...menu.querySelectorAll('.o-prod-screen a')];
+  const site = all.filter((a) => a.getAttribute('href').startsWith(SF));
+  assert.ok(site.length >= 5);
+  assert.ok(site.every((a) => a.getAttribute('data-origens-nav') === 'link'), 'every storefront link is ours: without the mark the cart link is lost on the way out');
+  const pic = menu.querySelector('.o-prod-pic');
+  assert.equal(pic.getAttribute('href'), HOST + PATH);
+  assert.equal(pic.hasAttribute('data-origens-nav'), false, 'a product of the INK is not a storefront exit');
+  const img = pic.querySelector('img');
+  assert.equal(img.getAttribute('src'), PICT('b')); assert.equal(img.getAttribute('loading'), 'lazy'); assert.equal(img.getAttribute('alt'), 'Produto bom');
+  assert.equal(t.navFetches().length, 1);
+  // The carried cart: a storefront click goes through the mirror like the logo's.
+  click(t, menu.querySelector('.o-prod a.o-prod-chip'));
+});
+
+test('Produtos on the phone: a malformed "mega" (or one with an address that is not the storefront\'s, or a picture that is not a small one) drops ITSELF; the site menu stays as it was', async () => {
+  const bad = (change) => ({ ...WITH_MEGA, site: { ...WITH_MEGA.site, mega: change } });
+  const raw = 'https://gcp-images.majestic.ink.rsvcloud.com/images/product_v2/main_image/c.jpg';
+  const cases = [
+    { ...MEGA, categories: 'x' }, { ...MEGA, label: '' }, { ...MEGA, categories: [] }, { ...MEGA, strip: [{ label: 'x', url: 'https://evil.example/x' }] },
+    { ...MEGA, categories: [{ ...MEGA.categories[1], thumbs: [{ name: 'cru', url: HOST + PATH, image: raw }] }] },
+    { ...MEGA, categories: [{ ...MEGA.categories[1], thumbs: [{ name: 'fora', url: 'https://evil.example/p', image: PICT('b') }] }] },
+    { ...MEGA, categories: [{ ...MEGA.categories[1], url: 'https://evil.example/x' }] }, 'x'
+  ];
+  for (const mega of cases) {
+    const t = setup({ config: bad(mega) }); await tick(300);
+    const menu = t.q('[data-origens-nav="menu"]');
+    assert.ok(menu, 'the site menu is still drawn');
+    assert.equal(menu.querySelector('.o-prod'), null);
+    assert.deepEqual([...menu.children].map((n) => (n.matches('.o-acc') ? 'acc:' + n.querySelector('button').textContent.trim() : n.tagName.toLowerCase() + ':' + n.textContent)).slice(0, 4), ['a:Encontre aqui a sua cidade', 'p:Comprar', 'a:Canecas', 'acc:Categorias']);
+  }
+});
+
+test('the navbar cache carries the new contract version: a stored v4 payload (no "mega") is not read as the new one', async () => {
+  const t = setup({ config: WITH_MEGA }); await tick(300);
+  const keys = Array.from({ length: t.w.sessionStorage.length }, (_, i) => t.w.sessionStorage.key(i));
+  assert.ok(keys.includes('origens:nav:v5')); assert.ok(!keys.includes('origens:nav:v4'));
+  const old = setup({ config: WITH_MEGA, carry: { 'origens:nav:v4': JSON.stringify({ at: Date.now(), region: 'sul', data: { ...CONFIG, site: SITE } }) } }); await tick(300);
+  assert.equal(old.navFetches().length, 1, 'the old cache is ignored and the payload is fetched again');
+  assert.ok(old.q('[data-origens-nav="menu"] .o-prod'));
 });

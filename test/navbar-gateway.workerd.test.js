@@ -209,3 +209,55 @@ test('contract "site": the storefront header passes through with every address o
   }
   assert.deepEqual(normalizeNavbar({ ...GOOD, site: { ...site, journey: { ...site.journey, url: 'http://www.useorigens.com.br/sul' } } }), CLEAN, 'http: refused');
 });
+
+test('contract "site.mega": the Produtos menu passes through on its own; every address is the storefront\'s or this store\'s INK product; a bad item drops alone; a broken `mega` drops ITSELF, never the `site`', () => {
+  const SF = 'https://www.useorigens.com.br';
+  const IMG = (n) => SF + '/_next/image?url=' + encodeURIComponent('https://gcp-images.majestic.ink.rsvcloud.com/images/product_v2/main_image/' + n + '.jpg') + '&w=256&q=70';
+  const base = {
+    journey: { label: 'Sua cidade', menuLabel: 'Encontre aqui a sua cidade', url: SF + '/sul#sua-cidade' },
+    states: [{ label: 'Paraná', url: SF + '/sul/pr', badge: 'PR' }],
+    categoriesLabel: 'Categorias',
+    categories: [{ label: 'Seu Lugar', url: SF + '/sul/colecoes/seu-lugar' }],
+    bar: [],
+    blocks: [{ kind: 'primary', label: 'Comprar', items: [{ label: 'Estilos', url: SF + '/sul#estilos' }] }]
+  };
+  const mega = {
+    label: 'Produtos',
+    categories: [
+      { id: 'seu-lugar', kind: 'places', label: 'Seu Lugar', url: SF + '/sul/colecoes/seu-lugar', detail: 'Todas as cidades do Sul', subcategories: [], places: [{ uf: 'RS', label: 'Rio Grande do Sul', url: SF + '/sul/rs', detail: '497 cidades', cities: [{ label: 'Porto Alegre', url: SF + '/sul/rs/porto-alegre' }, { label: 'Fora', url: 'https://evil.example/x' }] }], thumbs: [{ name: 'Porto Alegre · RS', url: SF + '/sul/rs/porto-alegre', image: IMG('a') }] },
+      { id: 'fala-daqui', kind: 'collection', label: 'Fala Daqui', url: SF + '/sul/colecoes/fala-daqui', subcategories: [{ label: 'Dizeres', url: SF + '/sul/colecoes/dizeres', detail: 'Frases' }], places: [], thumbs: [
+        { name: 'Produto bom', url: 'https://www.usesul.com.br/usesul/product/produto-bom', image: IMG('b') },
+        { name: 'Foto crua', url: 'https://www.usesul.com.br/usesul/product/foto-crua', image: 'https://gcp-images.majestic.ink.rsvcloud.com/images/product_v2/main_image/c.jpg' },
+        { name: 'Outro host', url: 'https://www.usesul.com.br/usesul/product/outro-host', image: 'https://evil.example/_next/image?url=' + encodeURIComponent('https://gcp-images.majestic.ink.rsvcloud.com/images/product_v2/x.jpg') + '&w=256&q=70' },
+        { name: 'Imagem de fora da INK', url: 'https://www.usesul.com.br/usesul/product/fora', image: SF + '/_next/image?url=' + encodeURIComponent('https://evil.example/x.jpg') + '&w=256&q=70' },
+        { name: 'Produto de outra loja', url: 'https://www.usenorte.com.br/usenorte/product/norte', image: IMG('d') }
+      ] },
+      { id: 'mais-colecoes', kind: 'collection', label: 'Mais coleções', url: null, subcategories: [{ label: 'Pré-treino', url: SF + '/sul/colecoes/pre-treino' }], places: [], thumbs: [] },
+      { id: 'sem-nada', kind: 'collection', label: 'Sem nada', url: null, subcategories: [], places: [], thumbs: [] },
+      { id: 'EVIL', kind: 'collection', label: 'Id inválido', url: null, subcategories: [{ label: 'x', url: SF + '/sul/x' }], places: [], thumbs: [] }
+    ],
+    strip: [{ label: 'Natal', url: SF + '/sul/colecoes/natal' }],
+    extra: [{ label: 'Personalize', url: SF + '/sul/personalizar' }]
+  };
+  const out = normalizeNavbar({ ...GOOD, site: { ...base, mega } });
+  assert.deepEqual(out.site.blocks, [{ kind: 'primary', label: 'Comprar', items: [{ label: 'Estilos', url: 'https://useorigens.com.br/sul#estilos' }] }], 'the rest of `site` is untouched');
+  const m = out.site.mega;
+  assert.deepEqual(m.categories.map((c) => c.id), ['seu-lugar', 'fala-daqui', 'mais-colecoes'], 'an empty group and an invalid id leave on their own');
+  assert.deepEqual(m.categories[0].places, [{ uf: 'RS', label: 'Rio Grande do Sul', url: 'https://useorigens.com.br/sul/rs', detail: '497 cidades', cities: [{ label: 'Porto Alegre', url: 'https://useorigens.com.br/sul/rs/porto-alegre' }] }]);
+  assert.deepEqual(m.categories[0].thumbs, [{ name: 'Porto Alegre · RS', url: 'https://useorigens.com.br/sul/rs/porto-alegre', image: IMG('a') }], 'the image keeps the www host the storefront sent (no extra hop)');
+  assert.deepEqual(m.categories[1].thumbs, [{ name: 'Produto bom', url: 'https://www.usesul.com.br/usesul/product/produto-bom', image: IMG('b') }], 'raw INK photos, other hosts, images not of INK and products of another store are dropped, one by one');
+  assert.equal(m.categories[2].url, null);
+  assert.deepEqual(m.strip, [{ label: 'Natal', url: 'https://useorigens.com.br/sul/colecoes/natal' }]);
+  assert.deepEqual(m.extra, [{ label: 'Personalize', url: 'https://useorigens.com.br/sul/personalizar' }]);
+
+  // Without `mega`, or with a broken one, the `site` is exactly what it was before this field existed.
+  const without = normalizeNavbar({ ...GOOD, site: base });
+  assert.equal('mega' in without.site, false);
+  for (const broken of [{ ...mega, label: '' }, { ...mega, categories: 'x' }, { ...mega, categories: [] }, { ...mega, strip: 'x' }, { ...mega, extra: { a: 1 } }, 'x', 7, { label: 'Produtos', categories: [{ id: 'só-lixo' }], strip: [], extra: [] }]) {
+    const r = normalizeNavbar({ ...GOOD, site: { ...base, mega: broken } });
+    assert.deepEqual(r, without, 'the site stays, without "mega"');
+  }
+  // The same limits as the contract says: too many categories are cut, never a failure.
+  const many = { ...mega, categories: Array.from({ length: 20 }, (_, i) => ({ id: 'c' + i, kind: 'collection', label: 'C' + i, url: SF + '/sul/colecoes/c' + i, subcategories: [], places: [], thumbs: [] })) };
+  assert.equal(normalizeNavbar({ ...GOOD, site: { ...base, mega: many } }).site.mega.categories.length, 8);
+});

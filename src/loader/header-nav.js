@@ -24,7 +24,7 @@
 export const HEADER_NAV = String.raw`
   const NAV = __NAV_STORE__;
   const NAV_ENDPOINT = '/__origens/navbar';
-  const NAV_CACHE_KEY = 'origens:nav:v4'; // v4: o menu ganhou o bloco "articles" (um cache v3 o refuga, e uma volta de versão não lê o v4); v3: "site"; v2 desenharia o topo antigo por até 5 min
+  const NAV_CACHE_KEY = 'origens:nav:v5'; // v5: o 'site' ganhou "mega" (o menu Produtos; um cache v4 não o tem e uma volta de versão não lê o v5); v4: o menu ganhou o bloco "articles" (um cache v3 o refuga, e uma volta de versão não lê o v4); v3: "site"; v2 desenharia o topo antigo por até 5 min
   const NAV_BUSCA = '/__origens/busca';
   const NAV_DEBOUNCE_MS = 140; // o mesmo ritmo da busca da vitrine (GlobalSearch)
   const NAV_REGION_NAME = { sul: 'Sul', norte: 'Norte', 'centro-oeste': 'Centro-Oeste' };
@@ -90,6 +90,43 @@ export const HEADER_NAV = String.raw`
     }
     return out;
   }
+  // "mega": o menu Produtos (o gateway já validou; aqui de novo e À PARTE: um 'mega' malformado some sozinho e o resto do 'site' segue como estava).
+  const NAV_HOST = new URL(NAV.origin).hostname.replace(/^www[.]/, '');
+  const NAV_MEGA_IMAGE = new RegExp('^https://(www[.])?' + NAV_HOST.replace(/[.]/g, '\\.') + '/_next/image[?]url=[A-Za-z0-9%._~-]{1,400}&w=256&q=70$');
+  const NAV_MEGA_PRODUCT = new RegExp('^https://' + location.host.replace(/[.]/g, '\\.') + NAV.inkBase + '/product/[a-z0-9][a-z0-9-]{0,140}$');
+  function navMegaThumbs(list) {
+    if (!Array.isArray(list) || list.length > 8) return null;
+    const out = [];
+    for (const t of list) {
+      const name = t && navText(t.name, 80);
+      if (!name || typeof t.url !== 'string' || !(NAV_SITE_URL.test(t.url) || NAV_MEGA_PRODUCT.test(t.url)) || typeof t.image !== 'string' || !NAV_MEGA_IMAGE.test(t.image)) return null;
+      out.push({ name: name, url: t.url, image: t.image });
+    }
+    return out;
+  }
+  function navMega(mega) {
+    try {
+      if (!mega || typeof mega !== 'object' || !Array.isArray(mega.categories) || mega.categories.length < 1 || mega.categories.length > 8) return null;
+      const label = navText(mega.label, 30); const strip = navSiteLinks(mega.strip, 8); const extra = navSiteLinks(mega.extra, 8);
+      if (!label || !strip || !extra) return null;
+      const categories = [];
+      for (const c of mega.categories) {
+        if (!c || typeof c.id !== 'string' || !NAV_SLUG.test(c.id) || ['places', 'collection'].indexOf(c.kind) < 0) return null;
+        const name = navText(c.label, 40);
+        const url = c.url === null ? null : (typeof c.url === 'string' && NAV_SITE_URL.test(c.url) ? c.url : undefined);
+        const subcategories = navSiteLinks(c.subcategories, 40); const thumbs = navMegaThumbs(c.thumbs);
+        if (!name || url === undefined || !subcategories || !thumbs || !Array.isArray(c.places) || c.places.length > 8) return null;
+        const places = [];
+        for (const p of c.places) {
+          const place = p && navText(p.label, 40); const cities = p && navSiteLinks(p.cities, 8);
+          if (!place || typeof p.uf !== 'string' || !/^[A-Z]{2}$/.test(p.uf) || typeof p.url !== 'string' || !NAV_SITE_URL.test(p.url) || !cities) return null;
+          places.push({ uf: p.uf, label: place, url: p.url, detail: navText(p.detail, 80), cities: cities });
+        }
+        categories.push({ id: c.id, kind: c.kind, label: name, url: url, detail: navText(c.detail, 80), subcategories: subcategories, places: places, thumbs: thumbs });
+      }
+      return { label: label, categories: categories, strip: strip, extra: extra };
+    } catch (_) { return null; }
+  }
   function navSite(site) {
     if (!site || typeof site !== 'object' || !site.journey || typeof site.journey !== 'object') return null;
     const j = site.journey;
@@ -107,7 +144,7 @@ export const HEADER_NAV = String.raw`
       blocks.push({ kind: b.kind, label: label, items: items });
     }
     const statesMore = typeof site.statesMore === 'string' && NAV_SITE_URL.test(site.statesMore) ? site.statesMore : null;
-    return { journey: journey, states: states, statesMore: statesMore, categoriesLabel: categoriesLabel, categories: categories, bar: bar, blocks: blocks };
+    return { journey: journey, states: states, statesMore: statesMore, categoriesLabel: categoriesLabel, categories: categories, bar: bar, blocks: blocks, mega: navMega(site.mega) };
   }
   // Resposta de /__origens/busca (o gateway já conferiu cada destino; aqui só o formato). Inválida => null e só o campo, como antes.
   const NAV_BUSCA_GROUPS = { places: 'Cidades e localidades', designs: 'Estampas', editorial: 'Coleções e temas' };
@@ -200,11 +237,116 @@ export const HEADER_NAV = String.raw`
   const NAV_SVG = {
     search: '<svg width="18" height="18" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M14.75 14.75L10.25 10.25M11.75 6.5C11.75 8.1 11.1 9.6 10.2 10.2 9.6 11.1 8.1 11.75 6.5 11.75 3.6 11.75 1.25 9.4 1.25 6.5 1.25 3.6 3.6 1.25 6.5 1.25 9.4 1.25 11.75 3.6 11.75 6.5Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    next: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="m9 6 6 6-6 6"/></svg>',
+    prev: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="m15 6-6 6 6 6"/></svg>',
     chevron: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="m6 9 6 6 6-6"/></svg>',
     whatsapp: '<svg width="28" height="28" viewBox="0 0 32 32" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M16.02 3C9.4 3 4.03 8.37 4.03 14.99c0 2.11.55 4.17 1.6 5.99L4 29l8.2-1.6a11.95 11.95 0 0 0 3.82.62h.01c6.62 0 12-5.37 12-11.99C28.03 8.37 22.64 3 16.02 3Zm0 21.9h-.01c-1.2 0-2.37-.32-3.4-.93l-.24-.15-4.87.95.99-4.75-.16-.25a9.93 9.93 0 0 1-1.52-5.28c0-5.5 4.48-9.98 9.99-9.98 5.5 0 9.97 4.48 9.97 9.98 0 5.5-4.47 9.41-9.75 10.41Zm5.47-7.48c-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.27-.47-2.42-1.49-.9-.8-1.5-1.78-1.67-2.08-.17-.3-.02-.46.13-.61.14-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.23 1.36.2 1.87.12.57-.08 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35Z"/></svg>'
   };
   // Destino de saída para o storefront: link real, marcado como NOSSO (cart-mirror decora com cart_ref no clique).
   function navOut(href, cls, text) { return navEl('a', { href: href, class: cls, 'data-origens-nav': 'link' }, text); }
+  // ── Produtos no celular, em camadas, dentro da seção que já entra no menu lateral nativo da INK ────────────────────────────────────────────────
+  // Primeira tela: uma linha por categoria (o nome e o que é), as páginas que não são categoria e as fichas das ocasiões. Tocar numa categoria troca o
+  // conteúdo da própria seção pela tela dela (com o caminho de volta) e esconde os itens nativos enquanto ela está aberta: nada de painel novo por cima do
+  // menu da INK, que segue no comando da rolagem e do foco. TODO endereço do storefront sai por navOut (o cart-mirror leva o carrinho); o produto da INK é
+  // um link comum, como as coleções.
+  function navProductLink(url, cls, name, detail) {
+    const link = NAV_SITE_URL.test(url) ? navOut(url, cls, '') : navEl('a', { href: url, class: cls });
+    const text = navEl('span', { class: 'o-prod-text' });
+    text.appendChild(navEl('span', { class: 'o-prod-name' }, name));
+    if (detail) text.appendChild(navEl('span', { class: 'o-prod-detail' }, detail));
+    link.appendChild(text);
+    const arrow = navEl('span', { 'aria-hidden': 'true' }); arrow.innerHTML = NAV_SVG.next; link.appendChild(arrow);
+    return link;
+  }
+  function navProductScreen(site, category, back) {
+    const box = navEl('div', { class: 'o-prod-box' });
+    const backButton = navEl('button', { type: 'button', class: 'o-prod-back' });
+    const arrow = navEl('span', { 'aria-hidden': 'true' }); arrow.innerHTML = NAV_SVG.prev; backButton.appendChild(arrow);
+    backButton.appendChild(document.createTextNode(site.mega.label));
+    backButton.addEventListener('click', back);
+    box.appendChild(backButton);
+    box.appendChild(navEl('h2', { class: 'o-prod-h', tabindex: '-1' }, category.label));
+    if (category.detail) box.appendChild(navEl('p', { class: 'o-prod-sub' }, category.detail));
+    const viewAll = category.url ? navProductLink(category.url, 'o-prod-all', 'Ver tudo de ' + category.label, '') : null;
+    if (category.kind === 'places') {
+      box.appendChild(navOut(site.journey.url, 'o-prod-field', 'Qual é a sua cidade?'));
+      if (category.places.length > 0) {
+        const states = navEl('div', { class: 'o-prod-states', role: 'group', 'aria-label': 'Estado' });
+        const panels = [];
+        category.places.forEach((place, index) => {
+          const button = navEl('button', { type: 'button', class: 'o-prod-state', 'aria-pressed': index === 0 ? 'true' : 'false', 'aria-label': place.label });
+          button.appendChild(navEl('span', { class: 'o-prod-uf', 'aria-hidden': 'true' }, place.uf));
+          if (place.detail) button.appendChild(navEl('span', { class: 'o-prod-count', 'aria-hidden': 'true' }, place.detail));
+          const panel = navEl('div', { class: 'o-prod-cities' });
+          if (index !== 0) panel.hidden = true;
+          panel.appendChild(navEl('p', { class: 'o-prod-statename' }, place.label));
+          for (const city of place.cities) panel.appendChild(navProductLink(city.url, 'o-prod-link', city.label, ''));
+          panel.appendChild(navProductLink(place.url, 'o-prod-link', 'Todas as cidades de ' + place.label, place.detail || ''));
+          panels.push({ button: button, panel: panel });
+          button.addEventListener('click', () => { for (const other of panels) { const on = other === panels[index]; other.button.setAttribute('aria-pressed', on ? 'true' : 'false'); other.panel.hidden = !on; } });
+          states.appendChild(button);
+        });
+        box.appendChild(states);
+        for (const entry of panels) box.appendChild(entry.panel);
+      }
+      if (viewAll) box.appendChild(viewAll);
+    } else {
+      if (viewAll) box.appendChild(viewAll);
+      for (const sub of category.subcategories) box.appendChild(navProductLink(sub.url, 'o-prod-link', sub.label, sub.detail || ''));
+    }
+    if (category.thumbs.length > 0) {
+      box.appendChild(navEl('p', { class: 'o-nav-title' }, 'Em destaque'));
+      const pics = navEl('div', { class: 'o-prod-pics' });
+      for (const thumb of category.thumbs) {
+        const link = NAV_SITE_URL.test(thumb.url) ? navOut(thumb.url, 'o-prod-pic', '') : navEl('a', { href: thumb.url, class: 'o-prod-pic' });
+        link.setAttribute('title', thumb.name);
+        link.appendChild(navEl('img', { src: thumb.image, alt: thumb.name, width: '112', height: '112', loading: 'lazy', decoding: 'async' }));
+        pics.appendChild(link);
+      }
+      box.appendChild(pics);
+    }
+    return box;
+  }
+  function navProducts(section, site, menuList, signal) {
+    const mega = site.mega;
+    const root = navEl('div', { class: 'o-prod', 'data-origens-nav': 'products' });
+    const screen = navEl('div', { class: 'o-prod-screen', 'data-origens-nav': 'products-screen', hidden: '' });
+    const cta = section.querySelector('a.o-cta');
+    root.appendChild(navEl('p', { class: 'o-nav-title' }, mega.label));
+    let opener = null;
+    const show = (screenOpen) => {
+      root.hidden = screenOpen; screen.hidden = !screenOpen;
+      if (cta) cta.hidden = screenOpen;
+      if (screenOpen) menuList.setAttribute('data-origens-drill', ''); else menuList.removeAttribute('data-origens-drill');
+    };
+    const back = () => {
+      show(false); screen.textContent = '';
+      if (opener) { if (opener.scrollIntoView) opener.scrollIntoView({ block: 'center' }); opener.focus({ preventScroll: true }); }
+    };
+    for (const category of mega.categories) {
+      const row = navEl('button', { type: 'button', class: 'o-prod-row', 'data-category': category.id });
+      const text = navEl('span', { class: 'o-prod-text' });
+      text.appendChild(navEl('span', { class: 'o-prod-name' }, category.label));
+      if (category.detail) text.appendChild(navEl('span', { class: 'o-prod-detail' }, category.detail));
+      row.appendChild(text);
+      const arrow = navEl('span', { 'aria-hidden': 'true' }); arrow.innerHTML = NAV_SVG.next; row.appendChild(arrow);
+      row.addEventListener('click', () => {
+        opener = row;
+        screen.textContent = ''; screen.appendChild(navProductScreen(site, category, back));
+        show(true);
+        if (section.scrollIntoView) section.scrollIntoView({ block: 'start' });
+        const title = screen.querySelector('.o-prod-h'); if (title) title.focus({ preventScroll: true });
+      }, { signal: signal });
+      root.appendChild(row);
+    }
+    for (const item of mega.extra) root.appendChild(navProductLink(item.url, 'o-prod-link', item.label, ''));
+    if (mega.strip.length > 0) {
+      const chips = navEl('div', { class: 'o-prod-chips' });
+      for (const link of mega.strip) chips.appendChild(navOut(link.url, 'o-prod-chip', link.label));
+      root.appendChild(chips);
+    }
+    section.append(root, screen);
+  }
   const navCollectionHref = (slug) => NAV.inkBase + '/collections/' + slug;
   // Coleção: a página dela no storefront quando a região tem uma (saída NOSSA: leva o carrinho junto, como logo e Cidades); senão a página da INK.
   const navCollectionLink = (item) => (item.page ? navOut(item.page, '', item.title) : navEl('a', { href: navCollectionHref(item.slug) }, item.title));
@@ -255,6 +397,30 @@ export const HEADER_NAV = String.raw`
     '[data-origens-nav="menu"] .o-acc-btn svg{transition:transform .15s}[data-origens-nav="menu"] .o-acc-btn[aria-expanded="true"] svg{transform:rotate(180deg)}',
     '[data-origens-nav="menu"] .o-acc-list{margin:0;padding:0 0 4px 14px;border-left:2px solid rgba(255,255,255,.3)}',
     '[data-origens-nav="menu"] .o-acc-list[hidden]{display:none}',
+    // Produtos em camadas (celular): linhas grandes, fichas das ocasiões e a tela de uma categoria. Os itens nativos somem só enquanto ela está aberta.
+    '[data-origens-nav="menu"] [hidden]{display:none!important}',
+    '[data-origens-drill] > :not([data-origens-nav="menu"]){display:none!important}',
+    '[data-origens-nav="menu"] .o-prod{display:flex;flex-direction:column}',
+    '[data-origens-nav="menu"] .o-prod-row,[data-origens-nav="menu"] a.o-prod-link,[data-origens-nav="menu"] a.o-prod-all{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;margin:0;padding:6px 0;border:0;border-bottom:1px solid rgba(255,255,255,.18);background:transparent;color:inherit;font:inherit;text-align:left;text-decoration:none;cursor:pointer}',
+    '[data-origens-nav="menu"] .o-prod-text{display:flex;flex-direction:column;min-width:0}',
+    '[data-origens-nav="menu"] .o-prod-name{font-size:19px;font-weight:600;line-height:1.2}',
+    '[data-origens-nav="menu"] .o-prod-detail{margin-top:2px;font-size:14px;font-weight:400;line-height:1.25;opacity:.8}',
+    '[data-origens-nav="menu"] .o-prod-chips{display:flex;flex-wrap:wrap;gap:8px;padding:14px 0 6px}',
+    '[data-origens-nav="menu"] a.o-prod-chip{display:inline-flex;width:auto;min-height:44px;padding:0 12px;border:2px solid rgba(255,255,255,.55);font-size:15px;font-weight:600}',
+    '[data-origens-nav="menu"] button.o-prod-back{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:0 0 4px -4px;padding:0 4px;border:0;background:transparent;color:inherit;font:inherit;font-size:16px;font-weight:600;cursor:pointer}',
+    '[data-origens-nav="menu"] .o-prod-h{margin:6px 0 0;font-size:32px;font-weight:800;line-height:1;text-transform:uppercase;outline:none}',
+    '[data-origens-nav="menu"] .o-prod-sub{margin:8px 0 0;font-size:16px;line-height:1.3;opacity:.85}',
+    '[data-origens-nav="menu"] a.o-prod-all{margin:16px 0 0;min-height:48px;padding:0 16px;border:2px solid currentColor;font-size:17px;font-weight:600}',
+    '[data-origens-nav="menu"] a.o-prod-field{margin:18px 0 0;min-height:56px;padding:0 16px;border:2px solid #111827;background:#fff;color:#6b7280;font-size:17px;font-weight:500}',
+    '[data-origens-nav="menu"] .o-prod-states{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin:18px 0 0}',
+    '[data-origens-nav="menu"] button.o-prod-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:60px;margin:0;padding:0 4px;border:2px solid rgba(255,255,255,.45);background:transparent;color:inherit;font:inherit;cursor:pointer}',
+    '[data-origens-nav="menu"] button.o-prod-state[aria-pressed="true"]{border-color:#fff;background:rgba(255,255,255,.18)}',
+    '[data-origens-nav="menu"] .o-prod-uf{font-size:22px;font-weight:800;line-height:1}',
+    '[data-origens-nav="menu"] .o-prod-count{font-size:12px;opacity:.85}',
+    '[data-origens-nav="menu"] .o-prod-statename{margin:14px 0 0;font-size:17px;font-weight:600}',
+    '[data-origens-nav="menu"] .o-prod-pics{display:flex;gap:12px;margin:6px 0 0;padding:0 0 8px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory}',
+    '[data-origens-nav="menu"] a.o-prod-pic{display:block;flex:0 0 auto;width:112px;min-height:112px;height:112px;background:#e5e5e5;scroll-snap-align:start}',
+    '[data-origens-nav="menu"] a.o-prod-pic img{display:block;width:100%;height:100%;object-fit:contain}',
     // Celular: o campo de busca aberto no topo (como o da vitrine) e a etiqueta da marca pequena à direita dele, antes do carrinho.
     '.o-nav-field{display:none}',
     '@media (max-width:1023px){.navbar__top .o-nav-field{display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:0;height:40px;margin:0 8px;padding:0 12px;border:0;border-radius:0;background:#fff;color:#111827;font:inherit;text-align:left;cursor:text}',
@@ -749,7 +915,10 @@ export const HEADER_NAV = String.raw`
           };
           if (site) {
             // Os blocos do menu do site, na ordem e com os títulos publicados: os links do "Comprar" à vista; Categorias, Estados e Regiões em accordion.
+            // Com "Produtos" (site.mega): ele toma o lugar de "Comprar", "Categorias" e "Estados" (cada um já coberto por ele); "Artigos" e as outras regiões ficam.
+            if (site.mega) navProducts(section, site, parts.menu, signal);
             for (const block of site.blocks) {
+              if (site.mega && (block.kind === 'primary' || block.kind === 'categories' || block.kind === 'states')) continue;
               if (block.kind === 'primary' || block.kind === 'articles') {
                 section.appendChild(navEl('p', { class: 'o-nav-title' }, block.label));
                 for (const item of block.items) section.appendChild(navOut(item.url, '', item.label));
