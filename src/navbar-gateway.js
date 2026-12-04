@@ -117,6 +117,74 @@ function foldArticles(articles, bar, blocks) {
   return { bar: bar.filter((i) => !own.has(i.url)), blocks: rest };
 }
 
+// ── `site.mega`: o menu "Produtos" (categorias e o que há dentro de cada uma, a faixa das ocasiões e as linhas que o antigo "Comprar" deixa) ──────────────────
+// Lido À PARTE do resto do `site`: um `mega` malformado some SOZINHO e o cabeçalho segue com os blocos, "Categorias" e "Estados" de sempre (nunca devolve null
+// por causa dele: foi assim que um bloco de tipo desconhecido já derrubou o `site` inteiro). Tetos de tamanho em tudo. Endereços: do storefront (siteUrl);
+// miniaturas: um produto desta loja na INK ou uma página do storefront, e uma imagem PEQUENA do otimizador do storefront sobre uma foto de produto da INK
+// (nunca a foto crua de 800 px, nunca outro host).
+const MEGA_KINDS = ['places', 'collection'];
+const MEGA_LIMITS = { categories: 8, subcategories: 40, places: 8, cities: 8, thumbs: 8, strip: 8, extra: 8 };
+const MEGA_ID = /^[a-z0-9][a-z0-9-]{0,80}$/;
+const MEGA_PRODUCT_SLUG = /^[a-z0-9][a-z0-9-]{0,140}$/;
+const MEGA_IMAGE_QUERY = /^\?url=([A-Za-z0-9%._~-]{1,400})&w=256&q=70$/;
+const INK_PRODUCT_IMAGES = 'https://gcp-images.majestic.ink.rsvcloud.com/images/product_v2/';
+function megaProductUrl(value, store) {
+  const prefix = 'https://' + store.inkHost + store.inkBase + '/product/';
+  return typeof value === 'string' && value.length <= 300 && value.startsWith(prefix) && MEGA_PRODUCT_SLUG.test(value.slice(prefix.length)) ? value : null;
+}
+function megaImage(value, store) {
+  if (typeof value !== 'string' || value.length > 600) return null;
+  let url;
+  try { url = new URL(value); } catch (_) { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || !storefrontHosts(store).includes(url.hostname) || url.pathname !== '/_next/image' || url.hash) return null;
+  const query = MEGA_IMAGE_QUERY.exec(url.search);
+  let source;
+  try { source = query ? decodeURIComponent(query[1]) : ''; } catch (_) { return null; }
+  if (!source.startsWith(INK_PRODUCT_IMAGES) || /\.\.|[?#\s]/.test(source)) return null;
+  return 'https://' + url.hostname + '/_next/image' + url.search; // o host que o storefront mandou (www): sem o salto do domínio sem www
+}
+function megaThumb(item, store) {
+  if (!item || typeof item !== 'object') return null;
+  const name = cleanText(item.name, 80);
+  const url = siteUrl(item.url, store) || megaProductUrl(item.url, store);
+  const image = megaImage(item.image, store);
+  return name && url && image ? { name, url, image } : null;
+}
+function megaPlace(item, store) {
+  if (!item || typeof item !== 'object' || typeof item.uf !== 'string' || !UF.test(item.uf)) return null;
+  const label = cleanText(item.label, 40);
+  const url = siteUrl(item.url, store);
+  const cities = siteLinks(item.cities, store, MEGA_LIMITS.cities);
+  if (!label || !url || !cities) return null;
+  const detail = cleanText(item.detail, 80);
+  return { uf: item.uf, label, url, ...(detail ? { detail } : {}), cities };
+}
+function megaCategory(item, store) {
+  if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !MEGA_ID.test(item.id) || !MEGA_KINDS.includes(item.kind)) return null;
+  const label = cleanText(item.label, 40);
+  const url = item.url === null || item.url === undefined ? null : siteUrl(item.url, store);
+  if (!label || (item.url !== null && item.url !== undefined && !url)) return null;
+  const detail = cleanText(item.detail, 80);
+  const list = (value, max, one) => (Array.isArray(value) ? value.slice(0, max).map((i) => one(i, store)).filter(Boolean) : []);
+  return {
+    id: item.id, kind: item.kind, label, url, ...(detail ? { detail } : {}),
+    subcategories: list(item.subcategories, MEGA_LIMITS.subcategories, siteLink),
+    places: list(item.places, MEGA_LIMITS.places, megaPlace),
+    thumbs: list(item.thumbs, MEGA_LIMITS.thumbs, megaThumb)
+  };
+}
+export function normalizeMega(mega, store = ACTIVE_STORE) {
+  if (!mega || typeof mega !== 'object' || !Array.isArray(mega.categories)) return null;
+  const label = cleanText(mega.label, 30);
+  const seen = new Set();
+  const categories = mega.categories.slice(0, MEGA_LIMITS.categories).map((c) => megaCategory(c, store)).filter((c) => c && !seen.has(c.id) && seen.add(c.id));
+  const strip = siteLinks(mega.strip === undefined ? [] : mega.strip, store, MEGA_LIMITS.strip);
+  const extra = siteLinks(mega.extra === undefined ? [] : mega.extra, store, MEGA_LIMITS.extra);
+  // Uma categoria de cidades sem nenhum estado, ou de coleções sem nada dentro e sem página, não tem o que mostrar: sai (o resto fica).
+  const usable = categories.filter((c) => c.url || c.subcategories.length > 0 || c.places.length > 0);
+  return label && usable.length > 0 && strip && extra ? { label, categories: usable, strip, extra } : null;
+}
+
 export function normalizeSite(site, store = ACTIVE_STORE) {
   if (!site || typeof site !== 'object' || !site.journey || typeof site.journey !== 'object') return null;
   const journey = { label: cleanText(site.journey.label, 40), menuLabel: cleanText(site.journey.menuLabel, 60), url: siteUrl(site.journey.url, store) };
@@ -135,7 +203,8 @@ export function normalizeSite(site, store = ACTIVE_STORE) {
   }
   const statesMore = site.statesMore === undefined ? null : siteUrl(site.statesMore, store);
   const folded = foldArticles(articlesBlock(site.articles, store), bar, blocks);
-  return { journey, states, ...(statesMore ? { statesMore } : {}), categoriesLabel, categories, bar: folded.bar, blocks: folded.blocks };
+  const mega = normalizeMega(site.mega, store);
+  return { journey, states, ...(statesMore ? { statesMore } : {}), categoriesLabel, categories, bar: folded.bar, blocks: folded.blocks, ...(mega ? { mega } : {}) };
 }
 
 // Aceita só o formato conhecido; qualquer coisa fora dele => null (a navbar não monta). Nomes são texto puro (o cliente usa textContent).
