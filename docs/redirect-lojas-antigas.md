@@ -13,7 +13,7 @@ planos das lojas antigas foram desativados, e quem chega por um link antigo vai 
 | `/usenorte/orders*`, carrinho, checkout, conta, qualquer outro | **sem redirect**: segue para a INK (quem comprou acompanha o pedido) |
 
 - **Parâmetros:** só os de campanha seguem (`utm_*`, `fbclid`, `gclid`…).
-- **Status:** 302 por padrão. `LEGACY_REDIRECT_STATUS=301` torna permanente, depois de conferido.
+- **Status:** 302 por padrão; **301 no ar desde 04/12/2026** (`LEGACY_REDIRECT_STATUS=301`; `use-norte-widget` `25b36b89`, `use-centro-widget` `2549cea4`).
 - **Mapa de produtos:** fica no KV `LEGACY_MAP` (slug antigo → slug novo). Vem só das correspondências **confirmadas** da reconciliação: Norte 30.575, Centro-Oeste 37.306.
 - **Mapa de coleções:** mesmo KV, chave `c:<slug>`, com um caminho do storefront como valor. O Worker só aceita um destino dentro da região da loja; qualquer outro vai para a home da região. Norte 39, Centro-Oeste 34 (`redirect-colecoes-use-*.bulk.json`). O critério:
   - **estado:** UF, nome do estado e `ZZ - XX - UF` vão para `/<região>/<uf>`;
@@ -86,8 +86,21 @@ curl -s https://www.usesul.com.br/__origens/health | grep -o '"former_home_redir
 
 **Rollback:** `npx wrangler rollback <versão anterior> --name use-sul-widget` (ou redeploy sem `FORMER_HOME_REDIRECT`).
 
-### 302 → 301 e mudança de endereço (decisão do dono, não é código)
+### 302 → 301 e mudança de endereço
 
-Todos os redirects dos domínios antigos são 302, então o Google mantém as URLs antigas indexadas. Passar para permanente é só variável de deploy:
-`--var DOMAIN_MOVE_STATUS:301` (Sul) e `--var LEGACY_REDIRECT_STATUS:301` (Norte e Centro-Oeste). Faça depois de conferir os destinos (o 301 fica no cache do navegador e é difícil de desfazer),
-e só então peça a mudança de endereço no Search Console (a ferramenta exige 301 em todo o domínio antigo). Sem isso, o ganho de ter a raiz apontando para `/sul` aparece devagar.
+Com 302 o Google mantém as URLs antigas indexadas. Passar para permanente é só variável (`DOMAIN_MOVE_STATUS=301` no Sul, `LEGACY_REDIRECT_STATUS=301` no Norte e no Centro-Oeste), depois de conferir os destinos;
+só então vem a mudança de endereço no Search Console (a ferramenta exige 301 em todo o domínio antigo).
+
+**O que é difícil de desfazer:** não é o cache do navegador (todos estes redirects mandam `Cache-Control: no-store`, ver `domain-move.js` e `legacy-redirect.js`), e sim o Google consolidar as URLs antigas
+nas novas. Voltar a 302 é só tirar a variável, mas o que o Google já consolidou não volta de imediato.
+
+**Estado em 04/12/2026 (dono autorizou "pode"):**
+- Norte e Centro-Oeste: **301 no ar** (só `LEGACY_REDIRECT_STATUS`; mesmo código da `main`, variáveis iguais às da produção). Conferido antes×depois: os 10 redirects de cada loja mudaram de 302 para 301, todo `Location`
+  igual, pedidos/login/rastreio iguais. Cadeia da raiz: `www.use<loja>.com.br/` 301 (origem) → `/use<loja>` 301 → `useorigens.com.br/<região>` 301 → `www` 200. Rollback: `npx wrangler rollback <versão anterior> --name use-<loja>-widget`
+  (Norte `b1cd2e06-2101-4910-b555-45af440d9215`, Centro-Oeste `a1892daf-51b3-4ce5-b024-a5cbb6229706`).
+- Sul: `DOMAIN_MOVE_STATUS = "301"` está no TOML (este PR). Vira 301 no deploy depois do merge, com as mesmas variáveis da produção (o `release-tema.sh --check` para antes desse deploy, porque o TOML já diz 301
+  e a produção ainda não tem a variável; rode-o depois como confirmação).
+- `scripts/legacy-toml.mjs` agora grava `LEGACY_REDIRECT_STATUS = "301"` no TOML legado gerado, para uma regeneração não voltar a 302 em silêncio.
+
+**Search Console** (feito pelo dono; uma solicitação por propriedade antiga: `usesul.com.br`, `usenorte.com.br`, `usecentro.com.br`, todas para `useorigens.com.br`): a ferramenta valida o 301 na raiz de cada uma. Manter
+os redirects por pelo menos ~180 dias. O apex `usenorte.com.br` (sem `www`) não respondeu em 04/12: se a ferramenta recusar a mudança, olhar primeiro isso.

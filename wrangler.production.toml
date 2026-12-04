@@ -103,6 +103,9 @@ SERVE_REGIONS = "sul,norte,centro-oeste"
 # 04/12/2026 (publicado por --var); fica no TOML pelo mesmo motivo de SERVE_REGIONS: o release-tema.sh para se a produção tem variável que o TOML não tem, e o
 # release-navbar.sh / release-global.sh (só 4 --var) a desligariam em silêncio. Só o valor exato "on" liga; para desligar, apague a linha e publique.
 FORMER_HOME_REDIRECT = "on"
+# Domínio antigo da Use Sul: 301 permanente (GET/HEAD; 308 nos outros métodos) em vez de 302 (src/domain-move.js). Pré-requisito da "mudança de endereço" do Search Console.
+# No TOML pelo mesmo motivo de FORMER_HOME_REDIRECT. Só o valor exato "301" liga; para voltar a 302, apague a linha e publique.
+DOMAIN_MOVE_STATUS = "301"
 
 # KV do espelho do carrinho (cart-mirror). Provisionado em 2026-09-24; o ID identifica o namespace, não é credencial.
 # As vars acima seguem fail-closed: produção recebe ENABLE_WIDGET/ALLOWLIST/FEATURES por --var no deploy (ver docs/fase-4-cart-bridge.md).
