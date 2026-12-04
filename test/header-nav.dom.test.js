@@ -894,6 +894,40 @@ test('site header on the phone with "Produtos": it takes the place of "Comprar",
   assert.equal(menuList(t).hasAttribute('data-origens-drill'), false);
 });
 
+// ── "Artigos" dentro de Produtos: o grupo traz Canecas e Ecobags, o bloco solto do celular sai ───────────────────────────────────────────────────
+const GROUP = (items) => ({ id: 'artigos-uma-penca', kind: 'collection', label: 'Artigos', url: null, detail: 'Compra à parte, pela Uma Penca', places: [], thumbs: [], subcategories: items.map((i) => ({ label: i.label, url: i.url, detail: i.label + ' com as nossas estampas' })) });
+const withGroup = (items, blocks = [SITE.blocks[0], SITE.blocks[1], ARTICLES, SITE.blocks[2]]) => ({ ...CONFIG, site: { ...SITE, blocks, mega: { ...MEGA, categories: [...MEGA.categories.slice(0, 2), GROUP(items), MEGA.categories[2]] } } });
+const titles = (t) => [...t.q('[data-origens-nav="menu"]').querySelectorAll('.o-nav-title')].map((n) => n.textContent);
+
+test('Artigos inside Produtos on the phone: when the menu carries EVERY link of the "Artigos" block, the block is gone (Canecas and Ecobags are a row of Produtos with their own screen)', async () => {
+  const t = setup({ config: withGroup(ARTICLES.items) }); await tick(300);
+  assert.ok(!titles(t).includes('Artigos'), 'no block of its own: it would say it twice');
+  assert.equal(titles(t).filter((x) => x === 'Produtos').length, 1);
+  const menu = t.q('[data-origens-nav="menu"]');
+  assert.deepEqual([...menu.querySelectorAll('.o-prod .o-prod-row')].map((r) => r.querySelector('.o-prod-name').textContent), ['Seu Lugar', 'Fala Daqui', 'Artigos', 'Mais coleções']);
+  click(t, rowOf(t, 'artigos-uma-penca'));
+  const screen = menu.querySelector('.o-prod-screen');
+  assert.equal(screen.querySelector('.o-prod-h').textContent, 'Artigos');
+  assert.equal(screen.querySelector('a.o-prod-all'), null, 'a group with no page of its own has no "Ver tudo"');
+  assert.deepEqual([...screen.querySelectorAll('.o-prod-box a')].map((a) => [a.getAttribute('href'), a.getAttribute('data-origens-nav')]), [[SF + '/sul/canecas', 'link'], [SF + '/sul/ecobags', 'link']], 'both kinds, and storefront links carry the cart');
+});
+
+test('Artigos inside Produtos on the phone: a menu that carries only SOME of the block\'s links (or none: a site that predates the group) keeps the block, so no link is lost', async () => {
+  const partial = setup({ config: withGroup([ARTICLES.items[0]]) }); await tick(300);
+  assert.ok(titles(partial).includes('Artigos'), 'Ecobags would be lost');
+  const none = setup({ config: WITH_MEGA }); await tick(300);
+  assert.ok(titles(none).includes('Artigos'));
+  // No articles block at all (the site hid it): nothing to skip, and the group in the menu is whatever the site sent.
+  const hidden = setup({ config: withGroup(ARTICLES.items, [SITE.blocks[0], SITE.blocks[1], SITE.blocks[2]]) }); await tick(300);
+  assert.ok(!titles(hidden).includes('Artigos'));
+});
+
+test('Artigos inside Produtos: the desktop header of the INK is untouched (its "Artigos" dropdown still comes from the articles block)', async () => {
+  const t = setup({ config: withGroup(ARTICLES.items) }); await tick(300);
+  const panel = dd(t, 'artigos').querySelector('.o-dd-panel');
+  assert.deepEqual([...panel.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]), [['Canecas', SF + '/sul/canecas'], ['Ecobags', SF + '/sul/ecobags']]);
+});
+
 test('Produtos on the phone: touching a category opens its own screen (the native items and the CTA step aside), the way back returns to the same row, and the choice of state swaps the cities', async () => {
   const t = setup({ config: WITH_MEGA }); await tick(300);
   const menu = t.q('[data-origens-nav="menu"]'); const root = menu.querySelector('.o-prod'); const screen = menu.querySelector('.o-prod-screen');

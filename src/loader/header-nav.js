@@ -104,9 +104,17 @@ export const HEADER_NAV = String.raw`
     }
     return out;
   }
+  // Todo endereco que o menu "Produtos" ja leva (o da categoria e o de cada item dentro dela). O bloco "Artigos" do celular so sai quando TODOS os links dele
+  // estao aqui (o site passou a pôr Canecas e Ecobags como um grupo de Produtos): um site que ainda nao os poe la continua com o bloco, e um grupo com so parte deles
+  // tambem (nunca um link perdido).
+  function navMegaUrls(mega) {
+    const urls = new Set();
+    for (const c of mega.categories) { if (c.url) urls.add(c.url); for (const s of c.subcategories) urls.add(s.url); }
+    return urls;
+  }
   function navMega(mega) {
     try {
-      if (!mega || typeof mega !== 'object' || !Array.isArray(mega.categories) || mega.categories.length < 1 || mega.categories.length > 8) return null;
+      if (!mega || typeof mega !== 'object' || !Array.isArray(mega.categories) || mega.categories.length < 1 || mega.categories.length > 12) return null;
       const label = navText(mega.label, 30); const strip = navSiteLinks(mega.strip, 8); const extra = navSiteLinks(mega.extra, 8);
       if (!label || !strip || !extra) return null;
       const categories = [];
@@ -915,10 +923,13 @@ export const HEADER_NAV = String.raw`
           };
           if (site) {
             // Os blocos do menu do site, na ordem e com os títulos publicados: os links do "Comprar" à vista; Categorias, Estados e Regiões em accordion.
-            // Com "Produtos" (site.mega): ele toma o lugar de "Comprar", "Categorias" e "Estados" (cada um já coberto por ele); "Artigos" e as outras regiões ficam.
+            // Com "Produtos" (site.mega): ele toma o lugar de "Comprar", "Categorias" e "Estados" (cada um já coberto por ele); "Artigos" também, quando o menu já
+            // traz todos os links dele (Canecas e Ecobags são um grupo de Produtos); as outras regiões ficam.
             if (site.mega) navProducts(section, site, parts.menu, signal);
+            const inMega = site.mega ? navMegaUrls(site.mega) : null;
             for (const block of site.blocks) {
               if (site.mega && (block.kind === 'primary' || block.kind === 'categories' || block.kind === 'states')) continue;
+              if (inMega && block.kind === 'articles' && block.items.every((item) => inMega.has(item.url))) continue;
               if (block.kind === 'primary' || block.kind === 'articles') {
                 section.appendChild(navEl('p', { class: 'o-nav-title' }, block.label));
                 for (const item of block.items) section.appendChild(navOut(item.url, '', item.label));

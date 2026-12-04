@@ -259,5 +259,5 @@ test('contract "site.mega": the Produtos menu passes through on its own; every a
   }
   // The same limits as the contract says: too many categories are cut, never a failure.
   const many = { ...mega, categories: Array.from({ length: 20 }, (_, i) => ({ id: 'c' + i, kind: 'collection', label: 'C' + i, url: SF + '/sul/colecoes/c' + i, subcategories: [], places: [], thumbs: [] })) };
-  assert.equal(normalizeNavbar({ ...GOOD, site: { ...base, mega: many } }).site.mega.categories.length, 8);
+  assert.equal(normalizeNavbar({ ...GOOD, site: { ...base, mega: many } }).site.mega.categories.length, 12);
 });
