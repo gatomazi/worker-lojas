@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { planThemeRelease, sameThemeConfig, evaluateThemePage, evaluateCheckoutPage, evaluateAccountPage, parseTomlVars, parseTomlRoutes, parseLiveRoutes, checkoutRoutes, accountRoutes, checkoutRoutesState, checkoutProbeSet, accountProbeSet, evaluateTopBar, evaluateAssistant, evaluatePdpOffers, evaluatePostAddKit, evaluateProductWait, PRODUCT_WAIT_PROBE, OFFER_FEATURES, THEME_FEATURES } from '../scripts/lib/theme-release-lib.mjs';
 
-// A produção de 17/10/2026 (versão do domínio novo): 14 features, catálogo, 5 caminhos na allowlist.
+// A produção de 17/10/2026 (versão do domínio novo): 14 features, catálogo, 5 caminhos na allowlist. FORMER_HOME_REDIRECT entrou em 04/12/2026 (e no TOML: o plano compara as duas).
 const FEATURES = 'return-link,post-add-discovery,city-search,cart-discovery,cart-mirror,product-discovery,header-nav,list-session,promo-fab,auto-recommendations,pdp-share,size-guide,pdp-guide,size-fit';
 const ALLOW = ['serra-catarinense', 'paranaense-essencia', 'made-in-parana-x', 'made-in-santa-catarina-y', 'made-in-rio-grande-do-sul-z'].map((s) => '/useorigens/product/' + s).join(',');
-const VARS = { ENABLE_WIDGET: 'true', SERVE_REGIONS: 'sul,norte,centro-oeste', SINGLE_STORE_DOMAIN: 'next', WIDGET_ALLOWLIST: ALLOW, WIDGET_FEATURES: FEATURES, WIDGET_SCOPE_MODE: 'product-catalog' };
+const VARS = { ENABLE_WIDGET: 'true', SERVE_REGIONS: 'sul,norte,centro-oeste', SINGLE_STORE_DOMAIN: 'next', FORMER_HOME_REDIRECT: 'on', WIDGET_ALLOWLIST: ALLOW, WIDGET_FEATURES: FEATURES, WIDGET_SCOPE_MODE: 'product-catalog' };
 const HEALTH = { service: 'use-sul-widget', version: '5.2', widget_mode: 'true', features_status: 'ok', widget_features: FEATURES.split(','), scope_mode: 'product-catalog', allowlist_size: 5, ink_host: 'loja.useorigens.com.br', served_regions: ['sul', 'norte', 'centro-oeste'] };
 const TOML = readFileSync(new URL('../wrangler.production.toml', import.meta.url), 'utf8');
 const plan = (over = {}) => planThemeRelease({ health: HEALTH, captured: { vars: VARS, bindings: [{ type: 'kv_namespace', name: 'CART_REFS' }] }, tomlBindings: ['CART_REFS'], tomlVars: parseTomlVars(TOML), ...over });
