@@ -17,3 +17,5 @@ SERVE_REGIONS = "sul,norte,centro-oeste"
 SINGLE_STORE_DOMAIN = "next"
 # Raiz do domínio antigo da Use Sul → home da região no storefront (src/domain-move.js). Mesmo valor da produção (no ar desde 04/12/2026).
 FORMER_HOME_REDIRECT = "on"
+# Redirect permanente do domínio antigo da Use Sul (src/domain-move.js). Mesmo valor da produção.
+DOMAIN_MOVE_STATUS = "301"
