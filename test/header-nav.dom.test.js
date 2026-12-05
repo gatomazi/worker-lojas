@@ -922,10 +922,157 @@ test('Artigos inside Produtos on the phone: a menu that carries only SOME of the
   assert.ok(!titles(hidden).includes('Artigos'));
 });
 
-test('Artigos inside Produtos: the desktop header of the INK is untouched (its "Artigos" dropdown still comes from the articles block)', async () => {
-  const t = setup({ config: withGroup(ARTICLES.items) }); await tick(300);
-  const panel = dd(t, 'artigos').querySelector('.o-dd-panel');
-  assert.deepEqual([...panel.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]), [['Canecas', SF + '/sul/canecas'], ['Ecobags', SF + '/sul/ecobags']]);
+// ── "Produtos" no desktop (site.mega): o menu grande, como no site ────────────────────────────────────────────────────────────────────────────
+const cards = (n, ranked) => Array.from({ length: n }, (_, i) => ({ id: String(i + 1), name: 'Produto ' + (i + 1), url: HOST + '/usesul/product/produto-' + (i + 1), image: PICT('p' + i), price: 'R$ 109,90', listPrice: i === 0 ? 'R$ 129,90' : '' }));
+const DESK_MEGA = {
+  label: 'Produtos',
+  categories: [
+    { id: 'seu-lugar', kind: 'places', label: 'Seu Lugar', url: SF + '/sul/colecoes/seu-lugar', detail: 'Todas as cidades do Sul', subcategories: [], thumbs: Array.from({ length: 8 }, (_, i) => ({ name: 'Cidade ' + i, url: SF + '/sul/pr/cidade-' + i, image: PICT('c' + i) })),
+      places: [
+        { uf: 'PR', label: 'Paraná', url: SF + '/sul/pr', detail: '399 cidades', cities: [{ label: 'Curitiba', url: SF + '/sul/pr/curitiba' }, { label: 'Londrina', url: SF + '/sul/pr/londrina' }] },
+        { uf: 'RS', label: 'Rio Grande do Sul', url: SF + '/sul/rs', detail: '497 cidades', cities: [{ label: 'Porto Alegre', url: SF + '/sul/rs/porto-alegre' }] }
+      ] },
+    { id: 'do-nosso-jeito', kind: 'collection', label: 'Do Nosso Jeito', url: SF + '/sul/colecoes/do-nosso-jeito', detail: 'Releituras regionais', places: [], subcategories: [], thumbs: [{ name: 'Produto bom', url: HOST + PATH, image: PICT('b') }, { name: 'Outro', url: HOST + '/usesul/product/outro', image: PICT('o') }], best: cards(6), bestRanked: true },
+    { id: 'fala-daqui', kind: 'collection', label: 'Fala Daqui', url: SF + '/sul/colecoes/fala-daqui', detail: 'Frases & Expressões', places: [], subcategories: [{ label: 'Dizeres', url: SF + '/sul/colecoes/dizeres', detail: 'Frases' }, { label: 'Fala de Onde', url: SF + '/sul/colecoes/fala-de-onde' }], thumbs: [] },
+    { id: 'sem-nada', kind: 'collection', label: 'Sem Nada', url: SF + '/sul/colecoes/sem-nada', places: [], subcategories: [], thumbs: [] },
+    { ...GROUP(ARTICLES.items), thumbs: [{ name: 'Caneca Lá de Bagé', url: SF + '/sul/canecas', image: PICT('k') }] },
+    { id: 'mais-colecoes', kind: 'collection', label: 'Mais coleções', url: null, places: [], subcategories: [{ label: 'Pré-treino', url: SF + '/sul/colecoes/pre-treino' }], thumbs: [] }
+  ],
+  strip: [{ label: 'Natal', url: SF + '/sul/colecoes/natal' }, { label: 'Kids', url: SF + '/sul/colecoes/kids' }],
+  extra: []
+};
+const DESK = (mega = DESK_MEGA, blocks = [SITE.blocks[0], SITE.blocks[1], ARTICLES, SITE.blocks[2]]) => ({ ...CONFIG, site: { ...SITE, blocks, mega } });
+const megaPanel = (t) => dd(t, 'produtos').querySelector('.o-dd-panel');
+const openMega = (t) => { click(t, dd(t, 'produtos').querySelector('button')); return megaPanel(t); };
+const megaItem = (t, id) => [...megaPanel(t).querySelectorAll('.o-mega-rail li')][DESK_MEGA.categories.findIndex((c) => c.id === id)].firstElementChild;
+const megaView = (t, id) => megaPanel(t).querySelectorAll('.o-mega-view')[DESK_MEGA.categories.findIndex((c) => c.id === id)];
+const hover = (t, el) => el.dispatchEvent(new t.w.MouseEvent('mouseenter', { bubbles: false }));
+
+test('site header on the desktop with "Produtos": it takes the place of Estados, Categorias and Artigos (their links are inside it); the journey and the bar stay; the compact Menu keeps everything', async () => {
+  const t = setup({ config: DESK() }); await tick(300);
+  const full = t.q('[data-origens-nav="desktop"] .o-nav-full');
+  assert.deepEqual([...full.children].map((n) => (n.matches('a') ? 'a:' + n.textContent : 'dd:' + n.querySelector('button').textContent.trim())), ['a:Sua cidade', 'dd:Produtos', 'a:Canecas', 'a:Natal']);
+  const compact = t.q('[data-origens-nav="desktop"] .o-nav-compact [data-dd="menu"] .o-dd-panel');
+  assert.deepEqual(texts(compact.querySelectorAll('.o-dd-h')), ['Estados', 'Categorias', 'Artigos'], 'the narrow-desktop menu is the one it always was');
+});
+
+test('Produtos on the desktop: a menu that does NOT carry every link of the "Artigos" block keeps the dropdown (nothing is lost), and a site without mega is the old desktop', async () => {
+  const partial = setup({ config: DESK({ ...DESK_MEGA, categories: DESK_MEGA.categories.map((c) => (c.id === 'artigos-uma-penca' ? GROUP([ARTICLES.items[0]]) : c)) }) }); await tick(300);
+  assert.ok(dd(partial, 'produtos') && dd(partial, 'artigos'), 'Produtos AND Artigos: Ecobags would be lost');
+  const without = setup({ config: WITH_ARTICLES }); await tick(300);
+  assert.equal(dd(without, 'produtos'), null);
+  assert.deepEqual([...without.q('[data-origens-nav="desktop"] .o-nav-full').children].map((n) => (n.matches('a') ? 'a:' + n.textContent : 'dd:' + n.querySelector('button').textContent.trim())).slice(0, 4), ['a:Sua cidade', 'dd:Estados', 'dd:Categorias', 'dd:Artigos']);
+});
+
+test('Produtos on the desktop: the panel is built on the FIRST opening (never at load), with one row per category, the first active, and photos only for the active one', async () => {
+  const t = setup({ config: DESK() }); await tick(300);
+  const panel = megaPanel(t);
+  assert.equal(panel.hidden, true); assert.equal(panel.firstChild, null, 'nothing built until it is opened');
+  openMega(t);
+  assert.equal(panel.hidden, false); assert.ok(panel.classList.contains('o-dd-mega'));
+  assert.deepEqual([...panel.querySelectorAll('.o-mega-rail .o-mega-name')].map((n) => n.textContent), ['Seu Lugar', 'Do Nosso Jeito', 'Fala Daqui', 'Sem Nada', 'Artigos', 'Mais coleções']);
+  assert.deepEqual([...panel.querySelectorAll('.o-mega-rail .o-mega-detail')].map((n) => n.textContent), ['Todas as cidades do Sul', 'Releituras regionais', 'Frases & Expressões', 'Compra à parte, pela Uma Penca']);
+  assert.deepEqual([...panel.querySelectorAll('.o-mega-view')].map((v) => [v.getAttribute('data-on'), v.hasAttribute('inert')]), [['1', false], ['0', true], ['0', true], ['0', true], ['0', true], ['0', true]]);
+  assert.equal(megaItem(t, 'seu-lugar').getAttribute('aria-current'), 'true');
+  assert.equal(panel.querySelectorAll('.o-mega-view img[src]').length, 0, 'Seu Lugar has no photos of its own in the panel');
+  assert.ok(panel.querySelectorAll('.o-mega-view img[data-src]').length === 6, 'the best sellers of the hidden category wait without a src (they would be downloaded behind the panel)');
+  click(t, dd(t, 'produtos').querySelector('button')); click(t, dd(t, 'produtos').querySelector('button'));
+  assert.equal(panel.querySelectorAll('.o-mega-grid').length, 1, 'opening again does not build again');
+});
+
+test('Produtos on the desktop: pointing at or focusing a category shows its panel (the others become inert), loads only ITS photos and swaps the strip; a group with no page is a button', async () => {
+  const t = setup({ config: DESK() }); await tick(300);
+  const panel = openMega(t);
+  const jeito = megaItem(t, 'do-nosso-jeito');
+  assert.equal(jeito.tagName, 'A'); assert.equal(jeito.getAttribute('href'), SF + '/sul/colecoes/do-nosso-jeito'); assert.equal(jeito.getAttribute('data-origens-nav'), 'link');
+  hover(t, jeito);
+  assert.equal(megaView(t, 'do-nosso-jeito').getAttribute('data-on'), '1'); assert.equal(megaView(t, 'do-nosso-jeito').hasAttribute('inert'), false);
+  assert.equal(megaView(t, 'seu-lugar').hasAttribute('inert'), true);
+  assert.equal(jeito.getAttribute('aria-current'), 'true'); assert.equal(megaItem(t, 'seu-lugar').hasAttribute('aria-current'), false);
+  assert.equal(megaView(t, 'do-nosso-jeito').querySelectorAll('img[src]').length, 6); assert.equal(panel.querySelectorAll('img[data-src]').length, 0);
+  assert.deepEqual([...panel.querySelectorAll('.o-mega-thumbs img')].map((i) => i.getAttribute('alt')), ['Produto bom', 'Outro'], 'two pictures: a still row, no turning, no copies');
+  assert.equal(panel.querySelectorAll('.o-mega-track.o-turns').length, 0);
+  // Focus does the same (keyboard), and a group with no page of its own is a button that activates on click.
+  megaItem(t, 'fala-daqui').focus();
+  assert.equal(megaView(t, 'fala-daqui').getAttribute('data-on'), '1');
+  const more = megaItem(t, 'mais-colecoes');
+  assert.equal(more.tagName, 'BUTTON');
+  click(t, more);
+  assert.equal(megaView(t, 'mais-colecoes').getAttribute('data-on'), '1'); assert.equal(megaView(t, 'mais-colecoes').querySelector('.o-mega-all'), null, 'no "Ver tudo" for a group with no page');
+  assert.equal(ddOpen(t, 'produtos'), true, 'choosing the button does not close the menu');
+});
+
+test('Produtos on the desktop: what each panel shows: states with their cities, the collections inside, the best sellers with price (old price struck), or the way to the whole category', async () => {
+  const t = setup({ config: DESK() }); await tick(300);
+  const panel = openMega(t);
+  const places = megaView(t, 'seu-lugar');
+  assert.equal(places.querySelector('.o-mega-h').textContent, 'Seu Lugar'); assert.equal(places.querySelector('a.o-mega-all').getAttribute('href'), SF + '/sul/colecoes/seu-lugar');
+  assert.deepEqual([...places.querySelectorAll('.o-mega-places > section')].map((x) => [x.querySelector('.o-mega-uf').textContent, x.querySelector('.o-mega-name').textContent, x.querySelector('.o-mega-detail').textContent, texts(x.querySelectorAll('a.o-mega-city')), x.querySelector('a.o-mega-all-of').textContent]), [
+    ['PR', 'Paraná', '399 cidades', ['Curitiba', 'Londrina'], 'Todas de Paraná'], ['RS', 'Rio Grande do Sul', '497 cidades', ['Porto Alegre'], 'Todas de Rio Grande do Sul']]);
+  assert.equal(places.querySelector('a.o-mega-find-link').getAttribute('href'), SF + '/sul#sua-cidade'); assert.equal(places.querySelector('a.o-mega-find-link').textContent, 'Não achou? Busque a sua cidade');
+  assert.deepEqual([...megaView(t, 'fala-daqui').querySelectorAll('a.o-mega-sub-card')].map((a) => [a.getAttribute('href'), texts(a.querySelectorAll('span'))]), [[SF + '/sul/colecoes/dizeres', ['Dizeres', 'Frases']], [SF + '/sul/colecoes/fala-de-onde', ['Fala de Onde']]]);
+  const best = megaView(t, 'do-nosso-jeito');
+  assert.equal(best.querySelector('.o-mega-best').getAttribute('aria-label'), 'Mais vendidos');
+  const first = best.querySelector('a.o-mega-card');
+  assert.equal(first.getAttribute('href'), HOST + '/usesul/product/produto-1'); assert.equal(first.hasAttribute('data-origens-nav'), false, 'a product of the INK is not a storefront exit');
+  assert.equal(first.querySelector('.o-mega-card-name').textContent, 'Produto 1');
+  assert.equal(first.querySelector('.o-mega-price').firstChild.textContent, 'R$ 109,90'); assert.equal(first.querySelector('s.o-mega-was').textContent, 'R$ 129,90');
+  assert.equal(best.querySelectorAll('a.o-mega-card').length, 6); assert.equal(best.querySelectorAll('li.o-mega-more').length, 2, 'the cards beyond the fourth step aside on a short screen');
+  assert.equal(best.querySelectorAll('a.o-mega-card')[1].querySelector('s'), null, 'no old price when there is none');
+  const unranked = setup({ config: DESK({ ...DESK_MEGA, categories: DESK_MEGA.categories.map((c) => (c.id === 'do-nosso-jeito' ? { ...c, bestRanked: false } : c)) }) }); await tick(300);
+  openMega(unranked);
+  assert.equal(megaView(unranked, 'do-nosso-jeito').querySelector('.o-mega-best').getAttribute('aria-label'), 'Em destaque', 'no sales known: never "Mais vendidos"');
+  const empty = megaView(t, 'sem-nada');
+  assert.equal(empty.querySelector('.o-mega-empty').textContent, 'Todas as estampas de Sem Nada numa página só. Ver tudo'); assert.equal(empty.querySelector('a.o-mega-inline').getAttribute('href'), SF + '/sul/colecoes/sem-nada');
+  const group = megaView(t, 'artigos-uma-penca');
+  assert.deepEqual([...group.querySelectorAll('a.o-mega-sub-card')].map((a) => [a.getAttribute('href'), a.querySelector('.o-mega-name').textContent]), [[SF + '/sul/canecas', 'Canecas'], [SF + '/sul/ecobags', 'Ecobags']]);
+  assert.deepEqual([...panel.querySelectorAll('.o-mega-strip a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('data-origens-nav')]), [['Natal', SF + '/sul/colecoes/natal', 'link'], ['Kids', SF + '/sul/colecoes/kids', 'link']]);
+});
+
+test('Produtos on the desktop: the strip of pictures turns (two rows, the second hidden from the keyboard and the readers, each picture repeated enough to cover the width) when there are enough; EVERY link to the storefront is ours', async () => {
+  const t = setup({ config: DESK() }); await tick(300);
+  const panel = openMega(t);
+  const track = panel.querySelector('.o-mega-thumbs .o-mega-track');
+  assert.ok(track.classList.contains('o-turns')); assert.match(track.style.getPropertyValue('--o-mega-turn'), /^[0-9]+s$/);
+  const rows = track.querySelectorAll('.o-mega-row');
+  assert.equal(rows.length, 2); assert.equal(rows[1].getAttribute('aria-hidden'), 'true');
+  assert.equal(rows[0].querySelectorAll('li').length, 16, '8 pictures twice: ' + Math.ceil(1300 / (8 * 92)) + ' repeats to cover the 1300 px');
+  assert.deepEqual([...rows[0].querySelectorAll('a')].map((a) => a.hasAttribute('tabindex')).filter(Boolean).length, 8, 'the repeats of the first row are out of the tab order');
+  assert.ok([...rows[1].querySelectorAll('a')].every((a) => a.getAttribute('tabindex') === '-1'));
+  assert.ok([...rows[0].querySelectorAll('img')].slice(0, 8).every((i) => i.getAttribute('alt') && i.getAttribute('src')), 'the first picture of each is described and loaded; the repeats are not described');
+  assert.ok([...rows[0].querySelectorAll('li.o-mega-copy img')].every((i) => i.getAttribute('alt') === ''));
+  const mine = [...panel.querySelectorAll('a')].filter((a) => a.getAttribute('href').startsWith(SF));
+  assert.ok(mine.length > 20);
+  assert.ok(mine.every((a) => a.getAttribute('data-origens-nav') === 'link'), 'without the mark the cart link is lost on the way out');
+});
+
+test('Produtos on the desktop: the keyboard (ArrowDown opens and goes through what the person sees, never into a hidden panel; Escape closes and returns to the button) and a link closes the menu', async () => {
+  const t = setup({ config: DESK() }); await tick(300);
+  const button = dd(t, 'produtos').querySelector('button');
+  key(t, button, 'ArrowDown');
+  const panel = megaPanel(t);
+  assert.equal(panel.hidden, false);
+  assert.equal(t.doc.activeElement, megaItem(t, 'seu-lugar'), 'the first item is the first category');
+  // Down and up walk the list of categories (each shows its panel as it is reached); right enters the panel of the active one, left goes back to the category.
+  const walked = [];
+  for (let i = 0; i < 8; i++) { key(t, panel, 'ArrowDown'); walked.push(t.doc.activeElement); }
+  assert.ok(walked.slice(0, 5).every((at) => at.matches('.o-mega-item')), 'the first steps are the categories');
+  assert.equal(megaView(t, 'artigos-uma-penca').getAttribute('data-on') === '1' || walked.some((at) => at === megaItem(t, 'artigos-uma-penca')), true);
+  const home = megaItem(t, 'seu-lugar'); home.focus();
+  assert.equal(megaView(t, 'seu-lugar').getAttribute('data-on'), '1');
+  key(t, home, 'ArrowRight');
+  assert.ok(megaView(t, 'seu-lugar').contains(t.doc.activeElement), 'right enters the panel of the active category');
+  const inside = [];
+  for (let i = 0; i < 12; i++) { key(t, panel, 'ArrowDown'); const at = t.doc.activeElement; inside.push(at); assert.equal(at.closest('[inert]'), null, 'never inside a hidden panel'); assert.notEqual(at.getAttribute('tabindex'), '-1'); }
+  assert.ok(inside.some((at) => at.matches('.o-mega-city')), 'it walks what is in the open panel');
+  key(t, t.doc.activeElement, 'ArrowLeft');
+  assert.equal(t.doc.activeElement, megaItem(t, 'seu-lugar'), 'left goes back to the category');
+  key(t, panel, 'Escape');
+  assert.equal(panel.hidden, true); assert.equal(t.doc.activeElement, button);
+  openMega(t);
+  const link = megaView(t, 'seu-lugar').querySelector('a.o-mega-city');
+  click(t, link);
+  assert.equal(megaPanel(t).hidden, true, 'a link closes the menu');
 });
 
 test('Produtos: "best" is optional and never takes the menu down: a missing, broken or half-broken list leaves the categories as they are (a cache from before the field has none)', async () => {
