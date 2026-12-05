@@ -123,7 +123,7 @@ function foldArticles(articles, bar, blocks) {
 // miniaturas: um produto desta loja na INK ou uma página do storefront, e uma imagem PEQUENA do otimizador do storefront sobre uma foto de produto da INK
 // (nunca a foto crua de 800 px, nunca outro host).
 const MEGA_KINDS = ['places', 'collection'];
-const MEGA_LIMITS = { categories: 8, subcategories: 40, places: 8, cities: 8, thumbs: 8, strip: 8, extra: 8 };
+const MEGA_LIMITS = { categories: 12, subcategories: 40, places: 8, cities: 8, thumbs: 8, strip: 8, extra: 8 };
 const MEGA_ID = /^[a-z0-9][a-z0-9-]{0,80}$/;
 const MEGA_PRODUCT_SLUG = /^[a-z0-9][a-z0-9-]{0,140}$/;
 const MEGA_IMAGE_QUERY = /^\?url=([A-Za-z0-9%._~-]{1,400})&w=256&q=70$/;
