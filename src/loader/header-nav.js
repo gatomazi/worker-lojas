@@ -104,6 +104,19 @@ export const HEADER_NAV = String.raw`
     }
     return out;
   }
+  // "Mais vendidos" de uma categoria sem coleção dentro: OPCIONAL (um cache de antes do campo não o tem) e à parte: um cartão ruim sai sozinho e NUNCA derruba o menu.
+  const NAV_MEGA_PRICE = /^R[$]\s?[0-9]{1,3}([.][0-9]{3})*,[0-9]{2}$/;
+  function navMegaBest(list) {
+    const out = [];
+    if (!Array.isArray(list)) return out;
+    for (const p of list.slice(0, 6)) {
+      const name = p && navText(p.name, 80);
+      if (!name || typeof p.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(p.id) || typeof p.url !== 'string' || !NAV_MEGA_PRODUCT.test(p.url) || typeof p.image !== 'string' || !NAV_MEGA_IMAGE.test(p.image)) continue;
+      const price = typeof p.price === 'string' && NAV_MEGA_PRICE.test(p.price) ? p.price : '';
+      out.push({ id: p.id, name: name, url: p.url, image: p.image, price: price, listPrice: price && typeof p.listPrice === 'string' && NAV_MEGA_PRICE.test(p.listPrice) ? p.listPrice : '' });
+    }
+    return out;
+  }
   // Todo endereco que o menu "Produtos" ja leva (o da categoria e o de cada item dentro dela). O bloco "Artigos" do celular so sai quando TODOS os links dele
   // estao aqui (o site passou a pôr Canecas e Ecobags como um grupo de Produtos): um site que ainda nao os poe la continua com o bloco, e um grupo com so parte deles
   // tambem (nunca um link perdido).
@@ -130,7 +143,7 @@ export const HEADER_NAV = String.raw`
           if (!place || typeof p.uf !== 'string' || !/^[A-Z]{2}$/.test(p.uf) || typeof p.url !== 'string' || !NAV_SITE_URL.test(p.url) || !cities) return null;
           places.push({ uf: p.uf, label: place, url: p.url, detail: navText(p.detail, 80), cities: cities });
         }
-        categories.push({ id: c.id, kind: c.kind, label: name, url: url, detail: navText(c.detail, 80), subcategories: subcategories, places: places, thumbs: thumbs });
+        categories.push({ id: c.id, kind: c.kind, label: name, url: url, detail: navText(c.detail, 80), subcategories: subcategories, places: places, thumbs: thumbs, best: navMegaBest(c.best), bestRanked: c.bestRanked === true });
       }
       return { label: label, categories: categories, strip: strip, extra: extra };
     } catch (_) { return null; }
@@ -483,6 +496,73 @@ export const HEADER_NAV = String.raw`
     '.o-dd-panel.o-dd-center{left:50%;transform:translateX(-50%)}',
     '.o-dd-panel.o-dd-states{min-width:288px}', // a largura do menu de estados do site (w-72): "Rio Grande do Sul" numa linha
     '.o-dd-panel.o-dd-wide:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(220px,1fr));width:min(640px,92vw);max-width:min(640px,92vw);max-height:min(75vh,560px)}',
+    // Menu grande "Produtos" (desktop): pendurado na borda de baixo do cabeçalho (posicionado), centrado, com a lista de categorias à esquerda e o painel da ativa à direita.
+    // Cor, fundo e sublinhado levam !important: o CSS da INK vaza para o que o Worker injeta (as regras de .o-dd-panel a, acima, valem para QUALQUER link do painel).
+    '.o-dd[data-dd="produtos"]{position:static}',
+    '.o-dd-panel.o-dd-mega{left:50%;transform:translateX(-50%);width:min(1120px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 150px);margin-top:0;padding:0;overflow-x:hidden;overflow-y:auto}',
+    '.o-dd-mega a{min-height:0;padding:0;background:transparent!important;color:#111827!important;font-weight:600;text-decoration:none!important}',
+    '.o-dd-mega a:hover,.o-dd-mega a:focus-visible{background:transparent!important;color:#111827!important}',
+    '.o-dd-mega p,.o-dd-mega ul,.o-dd-mega li{margin:0;padding:0;list-style:none}',
+    '.o-mega-grid{display:grid;grid-template-columns:288px minmax(0,1fr)}',
+    '.o-mega-rail{padding:4px 0;border-right:1px solid #e5e7eb}',
+    '.o-dd-mega .o-mega-item{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;margin:0;padding:8px 16px;border:0;border-radius:0;background:transparent;font:inherit;text-align:left;cursor:pointer;color:#111827!important}',
+    '.o-dd-mega .o-mega-item:hover,.o-dd-mega .o-mega-item:focus-visible{background:#f3f4f6!important;outline:0}',
+    '.o-dd-mega .o-mega-item.o-on{background:#111827!important;color:#fff!important}',
+    '.o-mega-text{display:flex;flex-direction:column;min-width:0}',
+    '.o-mega-name{font-size:15px;font-weight:600;line-height:1.2}',
+    '.o-mega-detail{margin-top:2px;font-size:13px;font-weight:400;line-height:1.25;color:#6b7280}',
+    '.o-dd-mega .o-mega-item.o-on .o-mega-detail{color:rgba(255,255,255,.8)}',
+    '.o-mega-arrow{display:inline-flex;flex:0 0 auto;opacity:0}',
+    '.o-mega-item.o-on .o-mega-arrow{opacity:1}',
+    '.o-mega-stage{display:grid;min-width:0;padding:24px}',
+    '.o-mega-view{grid-area:1/1;min-width:0;visibility:hidden}',
+    '.o-mega-view[data-on="1"]{visibility:visible}',
+    '.o-mega-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding-bottom:12px;border-bottom:1px solid #e5e7eb}',
+    '.o-mega-h{font:800 28px/1 "Big Shoulders Display","Arial Narrow",Impact,sans-serif;text-transform:uppercase}',
+    '.o-mega-sub{margin-top:6px!important;font-size:15px;color:#4b5563}',
+    '.o-dd-mega a.o-mega-all,.o-dd-mega a.o-mega-all-of,.o-dd-mega a.o-mega-find-link,.o-dd-mega a.o-mega-inline{text-decoration:underline!important;text-underline-offset:3px;white-space:nowrap}',
+    '.o-dd-mega a.o-mega-all{font-size:15px}',
+    '.o-mega-places{display:grid;grid-template-columns:repeat(auto-fit,minmax(184px,1fr));gap:24px 32px;margin-top:20px}',
+    '.o-dd-mega a.o-mega-state{display:flex;align-items:center;gap:12px}',
+    '.o-mega-uf{font:800 28px/1 "Big Shoulders Display","Arial Narrow",Impact,sans-serif;text-transform:uppercase;color:var(--o-nav-primary,#111827)}',
+    '.o-mega-cities{margin-top:8px!important}',
+    '.o-dd-mega a.o-mega-city{display:flex;align-items:center;min-height:36px;overflow:hidden;font-size:15px;font-weight:400;text-overflow:ellipsis;white-space:nowrap}',
+    '.o-dd-mega a.o-mega-city:hover{text-decoration:underline!important}',
+    '.o-dd-mega a.o-mega-all-of{display:inline-flex;align-items:center;min-height:36px;margin-top:4px;font-size:14px}',
+    '.o-mega-find{margin-top:24px!important;padding-top:12px!important;border-top:1px solid #e5e7eb}',
+    '.o-dd-mega a.o-mega-find-link{display:inline-flex;align-items:center;min-height:36px;font-size:15px}',
+    '.o-mega-subs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px!important}',
+    '.o-dd-mega a.o-mega-sub-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;height:100%;min-height:64px;padding:12px 16px;border:1px solid #e5e7eb;text-align:left}',
+    '.o-dd-mega a.o-mega-sub-card:hover,.o-dd-mega a.o-mega-sub-card:focus-visible{border-color:#111827;background:#111827!important;color:#fff!important}',
+    '.o-dd-mega a.o-mega-sub-card:hover .o-mega-detail,.o-dd-mega a.o-mega-sub-card:focus-visible .o-mega-detail{color:rgba(255,255,255,.8)}',
+    '.o-mega-best{margin-top:16px}',
+    '.o-mega-best-h{margin-bottom:8px!important;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6b7280}',
+    '.o-mega-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}',
+    '.o-dd-mega a.o-mega-card{display:flex;align-items:center;gap:12px;height:100%;padding:8px;border:1px solid #e5e7eb;text-align:left}',
+    '.o-dd-mega a.o-mega-card:hover,.o-dd-mega a.o-mega-card:focus-visible{border-color:#111827}',
+    '.o-dd-mega a.o-mega-card:hover .o-mega-card-name{text-decoration:underline}',
+    '.o-mega-card-pic{display:block;flex:0 0 auto;width:80px;height:80px;overflow:hidden;background:#e5e7eb}',
+    '.o-mega-card-pic img,.o-mega-thumb img{display:block;width:100%;height:100%;object-fit:contain}',
+    '.o-mega-card-name{display:-webkit-box;overflow:hidden;font-size:15px;font-weight:600;line-height:1.2;-webkit-box-orient:vertical;-webkit-line-clamp:2}',
+    '.o-mega-price{display:block;margin-top:4px;font-size:15px;font-weight:600}',
+    '.o-mega-was{margin-left:8px;font-size:13px;font-weight:400;color:#6b7280;text-decoration:line-through}',
+    '.o-mega-empty{margin-top:20px!important;max-width:28rem;font-size:15px;color:#4b5563}',
+    '.o-dd-mega a.o-mega-inline{color:#111827!important;font-weight:600}',
+    '.o-mega-thumbs{min-height:116px;overflow:hidden;padding:12px 24px;border-top:1px solid #e5e7eb}',
+    '.o-mega-track{display:flex;width:max-content}',
+    '.o-mega-row{display:flex;flex:0 0 auto;gap:12px;padding-right:12px}',
+    '.o-mega-row li{flex:0 0 auto}',
+    '.o-mega-row li[hidden]{display:none}',
+    '.o-dd-mega a.o-mega-thumb{display:block;width:80px;height:80px;overflow:hidden;background:#e5e7eb;outline-offset:2px}',
+    '.o-dd-mega a.o-mega-thumb:hover,.o-dd-mega a.o-mega-thumb:focus-visible{outline:2px solid #111827}',
+    '@keyframes o-mega-turn{to{transform:translateX(-50%)}}',
+    '.o-mega-track.o-turns{animation:o-mega-turn var(--o-mega-turn,50s) linear infinite}',
+    '.o-mega-thumbs:hover .o-turns,.o-mega-thumbs:focus-within .o-turns{animation-play-state:paused}',
+    '@media (prefers-reduced-motion:reduce){.o-mega-thumbs{overflow-x:auto}.o-mega-track.o-turns{animation:none}.o-mega-track>ul[aria-hidden="true"],.o-mega-copy{display:none}}',
+    '.o-mega-strip{display:flex;flex-wrap:wrap;align-items:center;gap:0 28px;padding:0 24px;border-top:1px solid #e5e7eb;background:#f3f4f6}',
+    '.o-dd-mega a.o-mega-chip{display:inline-flex;align-items:center;min-height:44px;font-size:15px;text-decoration:underline!important;text-underline-offset:3px}',
+    // Tela baixa (notebook): o mesmo menu mais compacto, como a variante "short" do site.
+    '@media (max-height:860px){.o-mega-grid{grid-template-columns:264px minmax(0,1fr)}.o-dd-mega .o-mega-item{min-height:48px;padding:6px 16px}.o-mega-stage{padding:16px}.o-mega-head{padding-bottom:8px}.o-mega-h{font-size:22px}.o-mega-sub{display:none}.o-mega-subs{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px!important}.o-dd-mega a.o-mega-sub-card{min-height:48px;padding:8px 16px}.o-mega-places{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 32px;margin-top:12px}.o-mega-uf{font-size:22px}.o-mega-cities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;margin-top:4px!important}.o-dd-mega a.o-mega-city{min-height:32px}.o-mega-find{margin-top:12px!important;padding-top:4px!important}.o-mega-more{display:none}.o-mega-card-pic{width:56px;height:56px}.o-mega-best{margin-top:12px}.o-mega-thumbs{min-height:80px;padding:8px 24px}.o-dd-mega a.o-mega-thumb{width:56px;height:56px}.o-dd-panel.o-dd-mega{max-height:calc(100vh - 130px)}}',
     '.o-nav-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}'
   ].join('');
 
@@ -621,7 +701,7 @@ export const HEADER_NAV = String.raw`
       const closeDropdowns = (except) => {
         for (const dd of dropdowns) if (dd !== except && !dd.panel.hidden) { dd.panel.hidden = true; dd.button.setAttribute('aria-expanded', 'false'); }
       };
-      const makeDropdown = (id, text, fill) => {
+      const makeDropdown = (id, text, fill, onOpen) => {
         const root = navEl('div', { class: 'o-dd', 'data-dd': id });
         const button = navEl('button', { type: 'button', class: 'o-dd-btn', 'aria-expanded': 'false', 'aria-haspopup': 'true', 'aria-controls': 'o-dd-' + id });
         button.appendChild(document.createTextNode(text));
@@ -630,10 +710,12 @@ export const HEADER_NAV = String.raw`
         fill(panel);
         root.append(button, panel);
         const dd = { root: root, button: button, panel: panel };
-        const links = () => Array.from(panel.querySelectorAll('a'));
+        // Os itens do teclado: só os que a pessoa vê (o menu grande empilha os painéis das categorias; os escondidos são inertes) e que entram na ordem de Tab.
+        const links = () => Array.from(panel.querySelectorAll('a, .o-mega-item')).filter((a) => !a.closest('[inert]') && a.getAttribute('tabindex') !== '-1');
         const open = (focusFirst) => {
           closeDropdowns(dd); setSearch(false, false);
           panel.hidden = false; button.setAttribute('aria-expanded', 'true');
+          if (onOpen) onOpen(panel);
           if (focusFirst) { const first = links()[0]; if (first) first.focus(); }
         };
         const close = (refocus) => { panel.hidden = true; button.setAttribute('aria-expanded', 'false'); if (refocus) button.focus(); };
@@ -661,6 +743,9 @@ export const HEADER_NAV = String.raw`
       // Topo da vitrine ("site"): linhas com a sigla do estado e a descrição embaixo do nome, como nos menus do site.
       const site = config.site;
       const articles = site ? site.blocks.find((b) => b.kind === 'articles') || null : null;
+      // Com o menu grande, "Artigos" só continua como dropdown se ele NÃO traz todos os links do bloco (um site que ainda não manda o grupo): nenhum link se perde.
+      const megaUrls = site && site.mega ? navMegaUrls(site.mega) : null;
+      const articlesInMega = Boolean(articles && megaUrls && articles.items.every((item) => megaUrls.has(item.url)));
       const siteRow = (item) => {
         const a = navOut(item.url, item.badge || item.detail ? 'o-dd-row' : '', item.badge || item.detail ? '' : item.label);
         if (item.badge) a.appendChild(navEl('span', { class: 'o-dd-badge', 'aria-hidden': 'true' }, item.badge));
@@ -684,6 +769,168 @@ export const HEADER_NAV = String.raw`
           if (h.underline) { a.style.setProperty('--hl-line', h.underline); a.setAttribute('data-hl-line', ''); }
         }
         return a;
+      };
+
+      // ── "Produtos" no desktop (site.mega): o menu grande do site ──────────────────────────────────────────────────────────────────────────────
+      // A lista de categorias à esquerda, o painel da ativa à direita (cidades por estado, coleções de dentro, ou os mais vendidos), a faixa de miniaturas que gira
+      // e as fichas das ocasiões. Pendurado na borda de baixo do cabeçalho (que é posicionado), como no site. O conteúdo nasce na PRIMEIRA abertura (o bloco do
+      // desktop também existe no celular, onde ninguém o abre) e as fotos só para a categoria ativa: os painéis ficam todos na página (a caixa tem uma altura só),
+      // mas um escondido não baixa imagem. TODO endereço do storefront sai por navOut (o cart-mirror leva o carrinho); o produto da INK é um link comum.
+      const MEGA_COVER = 1300; const MEGA_STEP = 92; const MEGA_SPEED = 28;
+      const megaLink = (url, cls) => (NAV_SITE_URL.test(url) ? navOut(url, cls, '') : navEl('a', { href: url, class: cls }));
+      const megaPhoto = (url, alt) => { const img = navEl('img', { alt: alt, width: '80', height: '80', decoding: 'async' }); img.setAttribute('data-src', url); return img; };
+      const megaFill = (img) => { const url = img.getAttribute('data-src'); if (url) { img.setAttribute('src', url); img.removeAttribute('data-src'); } };
+      const megaView = (c, mega) => {
+        const view = navEl('section', { class: 'o-mega-view', 'aria-label': c.label, 'data-on': '0' });
+        view.setAttribute('inert', '');
+        const head = navEl('div', { class: 'o-mega-head' });
+        const title = navEl('div', { class: 'o-mega-title' });
+        title.appendChild(navEl('p', { class: 'o-mega-h' }, c.label));
+        if (c.detail) title.appendChild(navEl('p', { class: 'o-mega-sub' }, c.detail));
+        head.appendChild(title);
+        if (c.url) head.appendChild(navOut(c.url, 'o-mega-all', 'Ver tudo'));
+        view.appendChild(head);
+        if (c.kind === 'places') {
+          const states = navEl('div', { class: 'o-mega-places' });
+          for (const place of c.places) {
+            const box = navEl('section', { 'aria-label': place.label });
+            const name = navOut(place.url, 'o-mega-state', '');
+            name.appendChild(navEl('span', { class: 'o-mega-uf', 'aria-hidden': 'true' }, place.uf));
+            const text = navEl('span', { class: 'o-mega-text' });
+            text.appendChild(navEl('span', { class: 'o-mega-name' }, place.label));
+            if (place.detail) text.appendChild(navEl('span', { class: 'o-mega-detail' }, place.detail));
+            name.appendChild(text);
+            box.appendChild(name);
+            if (place.cities.length > 0) {
+              const list = navEl('ul', { class: 'o-mega-cities' });
+              for (const city of place.cities) { const li = navEl('li'); const a = navOut(city.url, 'o-mega-city', city.label); a.setAttribute('title', city.label); li.appendChild(a); list.appendChild(li); }
+              box.appendChild(list);
+            }
+            box.appendChild(navOut(place.url, 'o-mega-all-of', 'Todas de ' + place.label));
+            states.appendChild(box);
+          }
+          view.appendChild(states);
+          view.appendChild(navEl('div', { class: 'o-mega-find' })).appendChild(navOut(site.journey.url, 'o-mega-find-link', 'Não achou? Busque a sua cidade'));
+        } else if (c.subcategories.length > 0) {
+          const list = navEl('ul', { class: 'o-mega-subs' });
+          for (const sub of c.subcategories) {
+            const li = navEl('li');
+            const a = navOut(sub.url, 'o-mega-sub-card', '');
+            a.appendChild(navEl('span', { class: 'o-mega-name' }, sub.label));
+            if (sub.detail) a.appendChild(navEl('span', { class: 'o-mega-detail' }, sub.detail));
+            li.appendChild(a); list.appendChild(li);
+          }
+          view.appendChild(list);
+        } else if (c.best.length > 0) {
+          const label = c.bestRanked ? 'Mais vendidos' : 'Em destaque';
+          const box = navEl('section', { class: 'o-mega-best', 'aria-label': label });
+          box.appendChild(navEl('p', { class: 'o-mega-best-h', 'aria-hidden': 'true' }, label));
+          const list = navEl('ul', { class: 'o-mega-cards' });
+          c.best.forEach((p, i) => {
+            const li = navEl('li', i >= 4 ? { class: 'o-mega-more' } : {});
+            const a = navEl('a', { href: p.url, class: 'o-mega-card' });
+            const pic = navEl('span', { class: 'o-mega-card-pic', 'aria-hidden': 'true' });
+            pic.appendChild(megaPhoto(p.image, ''));
+            const text = navEl('span', { class: 'o-mega-text' });
+            text.appendChild(navEl('span', { class: 'o-mega-card-name' }, p.name));
+            if (p.price) {
+              const price = navEl('span', { class: 'o-mega-price' }, p.price);
+              if (p.listPrice) price.appendChild(navEl('s', { class: 'o-mega-was' }, p.listPrice));
+              text.appendChild(price);
+            }
+            a.append(pic, text); li.appendChild(a); list.appendChild(li);
+          });
+          box.appendChild(list); view.appendChild(box);
+        } else {
+          const note = navEl('p', { class: 'o-mega-empty' });
+          if (c.url) { note.appendChild(document.createTextNode('Todas as estampas de ' + c.label + ' numa página só. ')); note.appendChild(navOut(c.url, 'o-mega-inline', 'Ver tudo')); } else note.textContent = 'Nada por aqui ainda.';
+          view.appendChild(note);
+        }
+        return view;
+      };
+      const buildMega = (panel) => {
+        const mega = site.mega;
+        const rail = navEl('ul', { class: 'o-mega-rail' });
+        const stage = navEl('div', { class: 'o-mega-stage' });
+        const strip = navEl('div', { class: 'o-mega-thumbs' });
+        const entries = [];
+        // A faixa de miniaturas da categoria ativa: gira devagar, para sob o ponteiro e o foco, e com "menos movimento" é uma fileira que se rola (as cópias somem).
+        const showStrip = (category) => {
+          strip.textContent = '';
+          const items = category.thumbs;
+          if (items.length === 0) return;
+          const turns = items.length >= 6;
+          const times = turns ? Math.max(1, Math.ceil(MEGA_COVER / (items.length * MEGA_STEP))) : 1;
+          const track = navEl('div', { class: turns ? 'o-mega-track o-turns' : 'o-mega-track' });
+          if (turns) track.style.setProperty('--o-mega-turn', Math.round((times * items.length * MEGA_STEP) / MEGA_SPEED) + 's');
+          for (let repeat = 0; repeat < (turns ? 2 : 1); repeat++) {
+            const row = navEl('ul', { class: 'o-mega-row' });
+            if (repeat === 1) row.setAttribute('aria-hidden', 'true');
+            for (let k = 0; k < times; k++) {
+              for (const thumb of items) {
+                const hidden = repeat === 1 || k > 0;
+                const li = navEl('li', hidden && k > 0 ? { class: 'o-mega-copy' } : {});
+                const a = megaLink(thumb.url, 'o-mega-thumb');
+                a.setAttribute('title', thumb.name);
+                if (hidden) a.setAttribute('tabindex', '-1');
+                const img = megaPhoto(thumb.image, hidden ? '' : thumb.name);
+                img.addEventListener('error', () => { li.hidden = true; }, { signal: signal });
+                megaFill(img);
+                a.appendChild(img); li.appendChild(a); row.appendChild(li);
+              }
+            }
+            track.appendChild(row);
+          }
+          strip.appendChild(track);
+        };
+        let current = -1;
+        const activate = (index) => {
+          if (index === current) return;
+          current = index;
+          entries.forEach((entry, i) => {
+            const on = i === index;
+            if (on) { entry.view.removeAttribute('inert'); entry.view.removeAttribute('aria-hidden'); entry.item.setAttribute('aria-current', 'true'); } else { entry.view.setAttribute('inert', ''); entry.view.setAttribute('aria-hidden', 'true'); entry.item.removeAttribute('aria-current'); }
+            entry.view.setAttribute('data-on', on ? '1' : '0');
+            entry.item.classList.toggle('o-on', on);
+          });
+          for (const img of entries[index].view.querySelectorAll('img[data-src]')) megaFill(img);
+          showStrip(entries[index].category);
+        };
+        mega.categories.forEach((c, index) => {
+          const li = navEl('li');
+          // Um grupo sem página própria é um botão; as categorias são links para a sua página.
+          const item = c.url ? navOut(c.url, 'o-mega-item', '') : navEl('button', { type: 'button', class: 'o-mega-item' });
+          const text = navEl('span', { class: 'o-mega-text' });
+          text.appendChild(navEl('span', { class: 'o-mega-name' }, c.label));
+          if (c.detail) text.appendChild(navEl('span', { class: 'o-mega-detail' }, c.detail));
+          item.appendChild(text);
+          const arrow = navEl('span', { class: 'o-mega-arrow', 'aria-hidden': 'true' }); arrow.innerHTML = NAV_SVG.next; item.appendChild(arrow);
+          item.addEventListener('mouseenter', () => activate(index), { signal: signal });
+          item.addEventListener('focus', () => activate(index), { signal: signal });
+          if (!c.url) item.addEventListener('click', () => activate(index), { signal: signal });
+          li.appendChild(item); rail.appendChild(li);
+          const view = megaView(c, mega);
+          stage.appendChild(view);
+          entries.push({ category: c, item: item, view: view });
+        });
+        // Duas colunas: as setas para baixo e para cima percorrem a lista de categorias (cada uma mostra o seu painel); a seta para a direita entra no painel da ativa
+        // e a da esquerda volta à categoria.
+        panel.addEventListener('keydown', (event) => {
+          const at = document.activeElement;
+          if (event.key === 'ArrowRight' && at && at.classList.contains('o-mega-item')) {
+            const first = entries[current].view.querySelector('a');
+            if (first) { event.preventDefault(); first.focus(); }
+          } else if (event.key === 'ArrowLeft' && at && !at.classList.contains('o-mega-item') && panel.contains(at)) { event.preventDefault(); entries[current].item.focus(); }
+        }, { signal: signal });
+        const grid = navEl('div', { class: 'o-mega-grid' });
+        grid.append(rail, stage);
+        panel.append(grid, strip);
+        if (mega.strip.length > 0) {
+          const ribbon = navEl('div', { class: 'o-mega-strip' });
+          for (const link of mega.strip) ribbon.appendChild(navOut(link.url, 'o-mega-chip', link.label));
+          panel.appendChild(ribbon);
+        }
+        activate(0);
       };
 
       // ── Busca: abrir/fechar/enviar ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -842,10 +1089,12 @@ export const HEADER_NAV = String.raw`
         const full = navEl('div', { class: 'o-nav-full' });
         const compact = navEl('div', { class: 'o-nav-compact' });
         if (site) {
-          // O topo da vitrine: Sua cidade, Estados ▾, Categorias ▾ (com as descrições) e os links da barra, na mesma ordem.
+          // O topo da vitrine: Sua cidade, Estados ▾, Categorias ▾ (com as descrições) e os links da barra, na mesma ordem. Com o menu grande (site.mega), "Produtos ▾"
+          // toma o lugar de Estados, Categorias e (quando traz os links dele) Artigos, como no site.
           full.appendChild(navOut(site.journey.url, '', site.journey.label));
-          if (site.states.length > 0) full.appendChild(makeDropdown('regioes', NAV_STATES_LABEL, (panel) => { panel.classList.add('o-dd-states'); siteStates(panel); }));
-          if (site.categories.length > 0) {
+          if (site.mega) full.appendChild(makeDropdown('produtos', site.mega.label, (panel) => { panel.classList.add('o-dd-mega'); }, (panel) => { if (!panel.firstChild) buildMega(panel); }));
+          if (!site.mega && site.states.length > 0) full.appendChild(makeDropdown('regioes', NAV_STATES_LABEL, (panel) => { panel.classList.add('o-dd-states'); siteStates(panel); }));
+          if (!site.mega && site.categories.length > 0) {
             full.appendChild(makeDropdown('demais', site.categoriesLabel, (panel) => {
               panel.classList.add('o-dd-center');
               // Com descrições, duas colunas a partir de cinco (como o site); sem, uma lista.
@@ -854,7 +1103,7 @@ export const HEADER_NAV = String.raw`
             }));
           }
           // "Artigos ▾" (Canecas, Ecobags): o bloco "articles" do menu, logo depois de Categorias, como no site; os links soltos da barra vêm depois.
-          if (articles) full.appendChild(makeDropdown('artigos', articles.label, (panel) => siteRows(panel, articles.items)));
+          if (articles && !articlesInMega) full.appendChild(makeDropdown('artigos', articles.label, (panel) => siteRows(panel, articles.items)));
           for (const item of site.bar) full.appendChild(siteBarLink(item));
           links.appendChild(full);
           // Compacto (mesmos dados, uma só apresentação): Menu ▾ com tudo.
@@ -926,10 +1175,9 @@ export const HEADER_NAV = String.raw`
             // Com "Produtos" (site.mega): ele toma o lugar de "Comprar", "Categorias" e "Estados" (cada um já coberto por ele); "Artigos" também, quando o menu já
             // traz todos os links dele (Canecas e Ecobags são um grupo de Produtos); as outras regiões ficam.
             if (site.mega) navProducts(section, site, parts.menu, signal);
-            const inMega = site.mega ? navMegaUrls(site.mega) : null;
             for (const block of site.blocks) {
               if (site.mega && (block.kind === 'primary' || block.kind === 'categories' || block.kind === 'states')) continue;
-              if (inMega && block.kind === 'articles' && block.items.every((item) => inMega.has(item.url))) continue;
+              if (articlesInMega && block.kind === 'articles') continue;
               if (block.kind === 'primary' || block.kind === 'articles') {
                 section.appendChild(navEl('p', { class: 'o-nav-title' }, block.label));
                 for (const item of block.items) section.appendChild(navOut(item.url, '', item.label));

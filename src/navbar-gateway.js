@@ -123,7 +123,7 @@ function foldArticles(articles, bar, blocks) {
 // miniaturas: um produto desta loja na INK ou uma página do storefront, e uma imagem PEQUENA do otimizador do storefront sobre uma foto de produto da INK
 // (nunca a foto crua de 800 px, nunca outro host).
 const MEGA_KINDS = ['places', 'collection'];
-const MEGA_LIMITS = { categories: 12, subcategories: 40, places: 8, cities: 8, thumbs: 8, strip: 8, extra: 8 };
+const MEGA_LIMITS = { categories: 12, subcategories: 40, places: 8, cities: 8, thumbs: 8, best: 6, strip: 8, extra: 8 };
 const MEGA_ID = /^[a-z0-9][a-z0-9-]{0,80}$/;
 const MEGA_PRODUCT_SLUG = /^[a-z0-9][a-z0-9-]{0,140}$/;
 const MEGA_IMAGE_QUERY = /^\?url=([A-Za-z0-9%._~-]{1,400})&w=256&q=70$/;
@@ -131,6 +131,15 @@ const INK_PRODUCT_IMAGES = 'https://gcp-images.majestic.ink.rsvcloud.com/images/
 function megaProductUrl(value, store) {
   const prefix = 'https://' + store.inkHost + store.inkBase + '/product/';
   return typeof value === 'string' && value.length <= 300 && value.startsWith(prefix) && MEGA_PRODUCT_SLUG.test(value.slice(prefix.length)) ? value : null;
+}
+// De onde pode vir a foto do menu (sempre passada pelo otimizador do storefront): a foto de produto da INK, a capa gerada (`/cache/<hash>.jpg`, as capas novas das
+// camisetas de cidade) e a foto de um artigo da Uma Penca (imgix: `/<numero>/<uuid>.jpg`, com a query de compressao que o feed traz). Cada uma com a sua regra
+// estrita; qualquer outra coisa sai.
+const MEGA_INK_CACHE_IMAGE = /^https:\/\/gcp-images\.majestic\.ink\.rsvcloud\.com\/cache\/[a-f0-9]{16,64}\.(?:jpg|jpeg|png|webp)$/;
+const MEGA_UMAPENCA_IMAGE = /^https:\/\/(?:umapenca|uma-penca)\.imgix\.net\/[0-9]{1,12}\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.(?:jpg|jpeg|png|webp)(?:\?[a-z0-9=&,._-]{0,120})?$/;
+function megaImageSource(source) {
+  if (source.startsWith(INK_PRODUCT_IMAGES)) return !/\.\.|[?#\s]/.test(source);
+  return MEGA_INK_CACHE_IMAGE.test(source) || MEGA_UMAPENCA_IMAGE.test(source);
 }
 function megaImage(value, store) {
   if (typeof value !== 'string' || value.length > 600) return null;
@@ -140,7 +149,7 @@ function megaImage(value, store) {
   const query = MEGA_IMAGE_QUERY.exec(url.search);
   let source;
   try { source = query ? decodeURIComponent(query[1]) : ''; } catch (_) { return null; }
-  if (!source.startsWith(INK_PRODUCT_IMAGES) || /\.\.|[?#\s]/.test(source)) return null;
+  if (!megaImageSource(source)) return null;
   return 'https://' + url.hostname + '/_next/image' + url.search; // o host que o storefront mandou (www): sem o salto do domínio sem www
 }
 function megaThumb(item, store) {
@@ -149,6 +158,19 @@ function megaThumb(item, store) {
   const url = siteUrl(item.url, store) || megaProductUrl(item.url, store);
   const image = megaImage(item.image, store);
   return name && url && image ? { name, url, image } : null;
+}
+// "Mais vendidos" de uma categoria sem coleção dentro: OPCIONAL e à parte (um cartão ruim sai sozinho, uma lista ruim vira vazia; a categoria fica).
+const MEGA_PRODUCT_ID = /^[A-Za-z0-9_-]{1,40}$/;
+const MEGA_PRICE = /^R\$\s?[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}$/;
+function megaBest(item, store) {
+  if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !MEGA_PRODUCT_ID.test(item.id)) return null;
+  const name = cleanText(item.name, 80);
+  const url = megaProductUrl(item.url, store);
+  const image = megaImage(item.image, store);
+  if (!name || !url || !image) return null;
+  const price = typeof item.price === 'string' && MEGA_PRICE.test(item.price) ? item.price : null;
+  const listPrice = price && typeof item.listPrice === 'string' && MEGA_PRICE.test(item.listPrice) ? item.listPrice : null;
+  return { id: item.id, name, url, image, ...(price ? { price } : {}), ...(listPrice ? { listPrice } : {}) };
 }
 function megaPlace(item, store) {
   if (!item || typeof item !== 'object' || typeof item.uf !== 'string' || !UF.test(item.uf)) return null;
@@ -166,11 +188,13 @@ function megaCategory(item, store) {
   if (!label || (item.url !== null && item.url !== undefined && !url)) return null;
   const detail = cleanText(item.detail, 80);
   const list = (value, max, one) => (Array.isArray(value) ? value.slice(0, max).map((i) => one(i, store)).filter(Boolean) : []);
+  const best = list(item.best, MEGA_LIMITS.best, megaBest);
   return {
     id: item.id, kind: item.kind, label, url, ...(detail ? { detail } : {}),
     subcategories: list(item.subcategories, MEGA_LIMITS.subcategories, siteLink),
     places: list(item.places, MEGA_LIMITS.places, megaPlace),
-    thumbs: list(item.thumbs, MEGA_LIMITS.thumbs, megaThumb)
+    thumbs: list(item.thumbs, MEGA_LIMITS.thumbs, megaThumb),
+    ...(best.length > 0 ? { best, bestRanked: item.bestRanked === true } : {})
   };
 }
 export function normalizeMega(mega, store = ACTIVE_STORE) {
@@ -181,7 +205,7 @@ export function normalizeMega(mega, store = ACTIVE_STORE) {
   const strip = siteLinks(mega.strip === undefined ? [] : mega.strip, store, MEGA_LIMITS.strip);
   const extra = siteLinks(mega.extra === undefined ? [] : mega.extra, store, MEGA_LIMITS.extra);
   // Uma categoria de cidades sem nenhum estado, ou de coleções sem nada dentro e sem página, não tem o que mostrar: sai (o resto fica).
-  const usable = categories.filter((c) => c.url || c.subcategories.length > 0 || c.places.length > 0);
+  const usable = categories.filter((c) => c.url || c.subcategories.length > 0 || c.places.length > 0 || (c.best && c.best.length > 0));
   return label && usable.length > 0 && strip && extra ? { label, categories: usable, strip, extra } : null;
 }
 
