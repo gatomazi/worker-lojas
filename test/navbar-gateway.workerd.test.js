@@ -261,3 +261,64 @@ test('contract "site.mega": the Produtos menu passes through on its own; every a
   const many = { ...mega, categories: Array.from({ length: 20 }, (_, i) => ({ id: 'c' + i, kind: 'collection', label: 'C' + i, url: SF + '/sul/colecoes/c' + i, subcategories: [], places: [], thumbs: [] })) };
   assert.equal(normalizeNavbar({ ...GOOD, site: { ...base, mega: many } }).site.mega.categories.length, 12);
 });
+
+test('site.mega pictures and best sellers: the photo may be a product of the INK, a generated cover (/cache/) or an Uma Penca article (strict rules for each), and `best` is optional and fails on its own', () => {
+  const SF = 'https://www.useorigens.com.br';
+  const img = (source) => SF + '/_next/image?url=' + encodeURIComponent(source) + '&w=256&q=70';
+  const INK = 'https://gcp-images.majestic.ink.rsvcloud.com';
+  const UMA = 'https://umapenca.imgix.net/426949/29a74b83-76b8-42a4-a873-f1d3bcab0255.jpg?auto=compress,format&cs=origin&q=65'; // a real URL of the feed
+  const base = { journey: { label: 'Sua cidade', menuLabel: 'Encontre aqui a sua cidade', url: SF + '/sul#sua-cidade' }, states: [], categoriesLabel: 'Categorias', categories: [], bar: [], blocks: [] };
+  const thumb = (name, source) => ({ name, url: SF + '/sul/canecas', image: img(source) });
+  const product = (n, extra = {}) => ({ id: String(n), name: 'Produto ' + n, url: 'https://www.usesul.com.br/usesul/product/produto-' + n, image: img(INK + '/cache/' + 'a'.repeat(31) + n + '.jpg'), price: 'R$ 109,90', ...extra });
+  const category = (id, extra) => ({ id, kind: 'collection', label: id, url: null, subcategories: [{ label: 'x', url: SF + '/sul/x' }], places: [], thumbs: [], ...extra });
+  const mega = (categories) => ({ label: 'Produtos', categories, strip: [], extra: [] });
+  const run = (categories) => normalizeNavbar({ ...GOOD, site: { ...base, mega: mega(categories) } }).site.mega.categories;
+
+  // The pictures: each source with its own rule.
+  const sources = [
+    ['product of the INK', INK + '/images/product_v2/main_image/67d81d874a33d2ba62d3e853.jpg', true],
+    ['generated cover', INK + '/cache/21b550a5c4bb87950eaddd0070490522.jpg', true],
+    ['Uma Penca article (with the feed\'s compression query)', UMA, true],
+    ['Uma Penca, the other host', 'https://uma-penca.imgix.net/430102/929fff2e-b028-4da9-8ee5-b4f70a89320e.jpg?auto=compress,format', true],
+    ['Uma Penca, no query', 'https://umapenca.imgix.net/430103/43c5c881-88bd-4f47-bc6c-4e6f5a19f572.png', true],
+    ['cache with a path', INK + '/cache/x/21b550a5c4bb87950eaddd0070490522.jpg', false],
+    ['cache that is not a hash', INK + '/cache/../images/secret.jpg', false],
+    ['cache of another extension', INK + '/cache/21b550a5c4bb87950eaddd0070490522.svg', false],
+    ['imgix of another host', 'https://evil.imgix.net/426949/29a74b83-76b8-42a4-a873-f1d3bcab0255.jpg', false],
+    ['Uma Penca with a hash', UMA + '#x', false],
+    ['Uma Penca with a space or a quote in the query', 'https://umapenca.imgix.net/426949/29a74b83-76b8-42a4-a873-f1d3bcab0255.jpg?a=b c', false],
+    ['Uma Penca with a script in the query', 'https://umapenca.imgix.net/426949/29a74b83-76b8-42a4-a873-f1d3bcab0255.jpg?x=<script>', false],
+    ['Uma Penca outside the numbered path', 'https://umapenca.imgix.net/evil/29a74b83-76b8-42a4-a873-f1d3bcab0255.jpg', false],
+    ['Uma Penca with a path climbing up', 'https://umapenca.imgix.net/426949/../29a74b83-76b8-42a4-a873-f1d3bcab0255.jpg', false]
+  ];
+  const thumbs = run([category('c', { thumbs: sources.map(([name, source]) => thumb(name, source)) })])[0].thumbs;
+  assert.deepEqual(thumbs.map((t) => t.name), sources.filter((x) => x[2]).map((x) => x[0]), 'only the sources with a rule pass, one by one');
+
+  // `best`: valid cards pass (name, INK page, photo, price, old price only with a price); a bad card leaves ALONE; a bad list is an empty one; the category stays.
+  const best = [
+    product(1),
+    product(2, { price: 'R$ 89,90', listPrice: 'R$ 109,90' }),
+    product(3, { listPrice: 'R$ 129,90', price: 'grátis' }),
+    product(4, { url: 'https://www.usesul.com.br/usesul/product/produto-4?x=1' }),
+    product(5, { image: 'https://evil.example/x.jpg' }),
+    product(6, { id: 'a b' }),
+    product(7, { url: 'https://www.usenorte.com.br/usenorte/product/norte' }),
+    product(8, { name: '' }),
+    null
+  ];
+  const [withBest] = run([category('b', { subcategories: [], best, bestRanked: true })]);
+  assert.deepEqual(withBest.best.map((p) => p.id), ['1', '2', '3'], 'the bad cards leave one by one (a query on the product, a photo of another host, a bad id, another store, no name)');
+  assert.deepEqual(withBest.best[1], { id: '2', name: 'Produto 2', url: 'https://www.usesul.com.br/usesul/product/produto-2', image: img(INK + '/cache/' + 'a'.repeat(31) + '2.jpg'), price: 'R$ 89,90', listPrice: 'R$ 109,90' });
+  assert.equal(withBest.bestRanked, true);
+  assert.equal('price' in withBest.best[2], false, 'a price that is not a price is dropped, and so is the old price that came with it');
+  assert.equal('listPrice' in withBest.best[2], false);
+  const many = run([category('m', { subcategories: [], best: Array.from({ length: 12 }, (_, i) => product(i + 1)) })])[0];
+  assert.equal(many.best.length, 6, 'at most six cards');
+  for (const broken of ['x', 7, { a: 1 }, [null, 1, 'x']]) {
+    const [kept] = run([category('k', { best: broken })]);
+    assert.equal(kept.id, 'k', 'the category stays');
+    assert.equal('best' in kept, false, 'a broken list is no list: nothing for the loader to read');
+  }
+  assert.equal('bestRanked' in run([category('n', { best: [] })])[0], false, 'no cards, no flag');
+  assert.equal(run([category('p', { subcategories: [], best: [product(1)] })])[0].bestRanked, false, 'ranked is a boolean true or nothing');
+});

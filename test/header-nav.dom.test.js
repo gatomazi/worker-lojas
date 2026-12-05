@@ -928,6 +928,15 @@ test('Artigos inside Produtos: the desktop header of the INK is untouched (its "
   assert.deepEqual([...panel.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]), [['Canecas', SF + '/sul/canecas'], ['Ecobags', SF + '/sul/ecobags']]);
 });
 
+test('Produtos: "best" is optional and never takes the menu down: a missing, broken or half-broken list leaves the categories as they are (a cache from before the field has none)', async () => {
+  const withBest = (best) => ({ ...WITH_MEGA, site: { ...WITH_MEGA.site, mega: { ...MEGA, categories: MEGA.categories.map((c) => (c.id === 'fala-daqui' ? { ...c, best, bestRanked: true } : c)) } } });
+  const card = { id: '1', name: 'Produto bom', url: HOST + PATH, image: PICT('b'), price: 'R$ 109,90', listPrice: 'R$ 129,90' };
+  for (const best of [undefined, 'x', 7, { a: 1 }, [null, 1, 'x'], [card], [card, { ...card, id: 'a b' }, { ...card, image: 'https://evil.example/x.jpg' }, { ...card, url: 'https://evil.example/p' }]]) {
+    const t = setup({ config: withBest(best) }); await tick(300);
+    assert.deepEqual([...t.q('[data-origens-nav="menu"] .o-prod').querySelectorAll('.o-prod-row')].map((r) => r.querySelector('.o-prod-name').textContent), ['Seu Lugar', 'Fala Daqui', 'Mais coleções'], JSON.stringify(best));
+  }
+});
+
 test('Produtos on the phone: touching a category opens its own screen (the native items and the CTA step aside), the way back returns to the same row, and the choice of state swaps the cities', async () => {
   const t = setup({ config: WITH_MEGA }); await tick(300);
   const menu = t.q('[data-origens-nav="menu"]'); const root = menu.querySelector('.o-prod'); const screen = menu.querySelector('.o-prod-screen');

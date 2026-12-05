@@ -104,6 +104,19 @@ export const HEADER_NAV = String.raw`
     }
     return out;
   }
+  // "Mais vendidos" de uma categoria sem coleção dentro: OPCIONAL (um cache de antes do campo não o tem) e à parte: um cartão ruim sai sozinho e NUNCA derruba o menu.
+  const NAV_MEGA_PRICE = /^R[$]\s?[0-9]{1,3}([.][0-9]{3})*,[0-9]{2}$/;
+  function navMegaBest(list) {
+    const out = [];
+    if (!Array.isArray(list)) return out;
+    for (const p of list.slice(0, 6)) {
+      const name = p && navText(p.name, 80);
+      if (!name || typeof p.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(p.id) || typeof p.url !== 'string' || !NAV_MEGA_PRODUCT.test(p.url) || typeof p.image !== 'string' || !NAV_MEGA_IMAGE.test(p.image)) continue;
+      const price = typeof p.price === 'string' && NAV_MEGA_PRICE.test(p.price) ? p.price : '';
+      out.push({ id: p.id, name: name, url: p.url, image: p.image, price: price, listPrice: price && typeof p.listPrice === 'string' && NAV_MEGA_PRICE.test(p.listPrice) ? p.listPrice : '' });
+    }
+    return out;
+  }
   // Todo endereco que o menu "Produtos" ja leva (o da categoria e o de cada item dentro dela). O bloco "Artigos" do celular so sai quando TODOS os links dele
   // estao aqui (o site passou a pôr Canecas e Ecobags como um grupo de Produtos): um site que ainda nao os poe la continua com o bloco, e um grupo com so parte deles
   // tambem (nunca um link perdido).
@@ -130,7 +143,7 @@ export const HEADER_NAV = String.raw`
           if (!place || typeof p.uf !== 'string' || !/^[A-Z]{2}$/.test(p.uf) || typeof p.url !== 'string' || !NAV_SITE_URL.test(p.url) || !cities) return null;
           places.push({ uf: p.uf, label: place, url: p.url, detail: navText(p.detail, 80), cities: cities });
         }
-        categories.push({ id: c.id, kind: c.kind, label: name, url: url, detail: navText(c.detail, 80), subcategories: subcategories, places: places, thumbs: thumbs });
+        categories.push({ id: c.id, kind: c.kind, label: name, url: url, detail: navText(c.detail, 80), subcategories: subcategories, places: places, thumbs: thumbs, best: navMegaBest(c.best), bestRanked: c.bestRanked === true });
       }
       return { label: label, categories: categories, strip: strip, extra: extra };
     } catch (_) { return null; }
