@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STORES, STORE_IDS, resolveStore, productPagePattern, catalogProductPattern, clientStore } from '../src/stores.js';
+import { STORES, STORE_IDS, resolveStore, productPagePattern, catalogProductPattern, clientStore, CLARITY_ID } from '../src/stores.js';
 import { parseAllowlist } from '../src/allowlist.js';
 import { inScope, isCatalogProductPath, shellEnabled, parseScopeMode } from '../src/scope.js';
 import { validateIndex } from '../src/search-gateway.js';
@@ -123,4 +123,10 @@ test('cart-ref store marker (unit): a record of another store, or a legacy unmar
   kv.set('cartref:' + token, JSON.stringify({ ...snap, savedAt: now, store: 'norte' }));
   assert.equal((await get('norte')).status, 200); assert.equal((await get('centro')).status, 404); assert.equal((await get('sul')).status, 404);
   assert.ok(!('store' in await (await get('norte')).json()));
+});
+
+// O ID do Clarity entra em URL de script no navegador (módulo clarity): nada além de minúsculas e dígitos.
+test('CLARITY_ID: well formed (the same project as the storefront) and reaches every store through clientStore', () => {
+  assert.match(CLARITY_ID, /^[a-z0-9]{6,20}$/);
+  for (const id of STORE_IDS) assert.equal(clientStore(STORES[id]).clarity, CLARITY_ID);
 });

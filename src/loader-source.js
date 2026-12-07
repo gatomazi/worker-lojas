@@ -23,6 +23,7 @@ import { SIZE_FIT_TABLES, SIZE_FIT_CALC, SIZE_FIT } from './loader/size-fit.js';
 import { THEME_UI } from './loader/theme-ui.js';
 import { POST_ADD_KIT } from './loader/post-add-kit.js';
 import { PRODUCT_WAIT } from './loader/product-wait.js';
+import { CLARITY } from './loader/clarity.js';
 import { ACTIVE_STORE, clientStore } from './stores.js';
 import { buildDiscoverySource } from './loader/discovery-ui.js';
 import { DEFAULT_FEATURES } from './features.js';
@@ -84,6 +85,8 @@ export function buildLoaderSource(allowedPaths = [], features = DEFAULT_FEATURES
   if (features.includes('post-add-kit')) parts.push(POST_ADD_KIT);
   // Camiseta em criação (compra direta do storefront): a pílula no centro de baixo do produto e das páginas de casca, só com o cookie uo_produtos.
   if (features.includes('product-wait')) parts.push(PRODUCT_WAIT);
+  // Microsoft Clarity na INK: produto e casca de catálogo (nunca conta/pedidos/checkout), só depois do aceite do aviso de cookies da INK.
+  if (features.includes('clarity')) parts.push(CLARITY);
   // Tema da compra (theme-pdp / theme-cart): só o que o CSS não faz sozinho (barra fixa do celular, Esc no carrinho). O checkout nunca recebe o loader.
   if (features.includes('theme-pdp') || features.includes('theme-cart')) parts.push(THEME_UI);
   parts.push(RUNTIME_TAIL);

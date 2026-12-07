@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFeatures, FEATURE_NAMES, DEFAULT_FEATURES } from '../src/features.js';
+import { parseFeatures, FEATURE_NAMES, DEFAULT_FEATURES, MAX_FEATURES_LENGTH } from '../src/features.js';
 import { buildLoaderSource, buildDiscoverySource, LOADER_VERSION } from '../src/loader-source.js';
 
 test('missing WIDGET_FEATURES keeps the current pilot behavior (return-link only)', () => {
@@ -57,10 +57,16 @@ test('discovery module: no HTML injection, no cookies/storage, no external hosts
   assert.match(src, /const SEARCH = true;/);
 });
 
-// WIDGET_FEATURES acima de 320 caracteres invalida a lista INTEIRA (fail-closed: todo módulo desliga). Com TODAS as chaves ligadas ainda cabe.
-test('every feature name enabled at once still fits under the 320-char cap (pdp-cep and pdp-coupons included)', () => {
+// WIDGET_FEATURES acima do teto (MAX_FEATURES_LENGTH) invalida a lista INTEIRA (fail-closed: todo módulo desliga). Com TODAS as chaves ligadas ainda cabe.
+// O teto já subiu duas vezes (260 → 320 → 512) por causa de uma feature nova: este teste é o que avisa ANTES de um release descartar a lista de produção.
+test('every feature name enabled at once still fits under the cap (pdp-cep, pdp-coupons and clarity included)', () => {
   const all = FEATURE_NAMES.join(',');
-  assert.ok(FEATURE_NAMES.includes('pdp-cep') && FEATURE_NAMES.includes('pdp-coupons'));
-  assert.ok(all.length <= 320, all.length + ' chars');
+  assert.ok(FEATURE_NAMES.includes('pdp-cep') && FEATURE_NAMES.includes('pdp-coupons') && FEATURE_NAMES.includes('clarity'));
+  assert.ok(all.length <= MAX_FEATURES_LENGTH - 64, all.length + ' chars: sem folga para a próxima feature, suba o teto antes');
   assert.deepEqual(parseFeatures(all), { status: 'ok', features: FEATURE_NAMES });
+});
+
+test('a list over the cap is discarded whole (fail-closed), and the cap is above the old 320 that no longer held every feature', () => {
+  assert.ok(MAX_FEATURES_LENGTH > 320);
+  assert.deepEqual(parseFeatures('return-link,'.repeat(Math.ceil(MAX_FEATURES_LENGTH / 12) + 1)), { status: 'invalid', features: [] });
 });

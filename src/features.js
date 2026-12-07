@@ -35,12 +35,16 @@
 // INK (produto e casca), no centro de baixo, entre o botão de cupons e o assistente. Só monta com o cookie compartilhado uo_produtos (ids de trabalho
 // gravados pelo storefront no domínio .useorigens.com.br) e com ao menos um deles respondido por /__origens/produto/<id>. Sem cookie, fora do domínio
 // compartilhado, erro ou desligada = nada aparece (nem o módulo nem o gateway entram).
-export const FEATURE_NAMES = ['return-link', 'post-add-discovery', 'city-search', 'cart-discovery', 'cart-mirror', 'product-discovery', 'header-nav', 'list-session', 'promo-fab', 'auto-recommendations', 'pdp-share', 'size-guide', 'pdp-guide', 'size-fit', 'top-bar', 'theme-pdp', 'theme-cart', 'theme-checkout', 'theme-account', 'cart-incentive', 'assistant', 'pdp-cep', 'pdp-coupons', 'post-add-kit', 'product-wait'];
+// clarity: Microsoft Clarity (mapas de calor e gravações) nas páginas da INK em que o loader roda (produto e casca de catálogo; NUNCA conta, pedidos, carrinho
+// nem checkout), só depois do aceite do aviso de cookies da INK (docs/clarity-ink.md). Desligada = nem o módulo entra no loader: a INK fica exatamente como é.
+export const FEATURE_NAMES = ['return-link', 'post-add-discovery', 'city-search', 'cart-discovery', 'cart-mirror', 'product-discovery', 'header-nav', 'list-session', 'promo-fab', 'auto-recommendations', 'pdp-share', 'size-guide', 'pdp-guide', 'size-fit', 'top-bar', 'theme-pdp', 'theme-cart', 'theme-checkout', 'theme-account', 'cart-incentive', 'assistant', 'pdp-cep', 'pdp-coupons', 'post-add-kit', 'product-wait', 'clarity'];
 export const DEFAULT_FEATURES = ['return-link'];
+// Teto do texto de WIDGET_FEATURES: acima dele a lista INTEIRA é descartada (fail-closed). Com as 26 chaves são 319 caracteres, a 1 do teto antigo (320): sem folga, a próxima feature descartaria a lista de produção.
+export const MAX_FEATURES_LENGTH = 512;
 
 export function parseFeatures(raw) {
   if (raw === undefined || raw === null) return { status: 'default', features: [...DEFAULT_FEATURES] };
-  if (typeof raw !== 'string' || raw.length > 320) return { status: 'invalid', features: [] };
+  if (typeof raw !== 'string' || raw.length > MAX_FEATURES_LENGTH) return { status: 'invalid', features: [] };
   if (raw.trim() === '') return { status: 'empty', features: [] };
   const names = raw.split(',').map((name) => name.trim());
   if (!names.every((name) => FEATURE_NAMES.includes(name))) return { status: 'invalid', features: [] };
