@@ -54,7 +54,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/global-common.sh"
 # A loja única mudou de domínio: o health e o smoke são os do host novo (o global-common ainda fala do www.usesul.com.br, que só redireciona).
 SITE_URL="${UO_TEST_SITE_URL:-https://loja.useorigens.com.br}"; HEALTH_URL="${UO_TEST_HEALTH_URL:-$SITE_URL/__origens/health}"
 SAMPLE_PDP="$SITE_URL/useorigens/product/florianopolis-legado-sc-b88373a3-9f47-418d-a6b4-f27757ac3fa4"
-SHELL_PAGE="$SITE_URL/useorigens/products"
+# A amostra de casca é a página "sobre" (kind about): /useorigens/products passou a redirecionar (302) para a home do storefront em 07/12/2026, e uma amostra que
+# redireciona reprova QUALQUER release ("casca: 0 loader(s)"), com ou sem a mudança. Trocar de novo se "sobre" também deixar de ser uma página da INK com o loader.
+SHELL_PAGE="$SITE_URL/useorigens/about"
 LOGIN_PAGE="$SITE_URL/useorigens/store_sessions/new"
 TRACKING_PAGE="$SITE_URL/useorigens/orders/trackings"
 STOREFRONT_HOME="${STOREFRONT_URL}/sul"
