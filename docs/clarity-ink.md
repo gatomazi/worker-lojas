@@ -2,8 +2,8 @@
 
 A INK não deixa o lojista colocar scripts livres nas páginas, mas o loader do Worker roda em todas as páginas de produto e de casca. A chave `clarity`
 usa isso para instalar o **Microsoft Clarity** (mapas de calor e gravações de sessão) na INK, no **mesmo projeto do storefront** (`yv1dnesj58`,
-`NEXT_PUBLIC_CLARITY_PROJECT_ID`). Cada sessão da INK leva `superficie=ink` e `regiao=<região>`: no painel do Clarity, filtre por `superficie` para separar
-INK de storefront. O ID é público e fica em `CLARITY_ID` (`src/stores.js`); o formato é validado em `test/stores.test.js` (o ID entra em URL de script).
+`NEXT_PUBLIC_CLARITY_PROJECT_ID`). Para separar INK de storefront no painel do Clarity, filtre pelo endereço da página (`loja.useorigens.com.br` ×
+`www.useorigens.com.br`): este módulo não envia nenhuma tag personalizada. O ID é público e fica em `CLARITY_ID` (`src/stores.js`); o formato é validado em `test/stores.test.js` (o ID entra em URL de script).
 
 ## Onde roda e onde nunca roda
 
@@ -15,6 +15,17 @@ INK de storefront. O ID é público e fica em `CLARITY_ID` (`src/stores.js`); o 
   Limite conhecido: voltar/avançar pelo histórico não passa por esse evento.
 - Todo `input`, `textarea` e `select` em que a pessoa foca recebe `data-clarity-mask="True"`, seja qual for o modo de máscara do projeto. Vale conferir as
   primeiras gravações da INK no painel do Clarity (o cabeçalho da INK logada pode mostrar o nome da pessoa).
+
+## O Clarity que a INK já tem (GTM)
+
+A INK carrega um Clarity **próprio**, por GTM (`GTM-TJWKDN9`, projeto `hrk9uhzp1n`, que não é nosso), em **todas** as páginas, inclusive login, antes e
+independente do aceite do aviso. Por isso:
+
+- um `window.clarity` já existente **não** é motivo para desistir: só deduplicamos o NOSSO script (a 1ª versão desistia, e na 1ª visita o nosso nunca carregava);
+- não chamamos `clarity("set", ...)`: o `window.clarity` pode ser o da INK, e tag nossa não entra no projeto dela;
+- medido em navegador real, com a biblioteca real e o GTM ativo, em qualquer ordem (o nosso antes, depois, ou logo após o aceite): **a sessão é gravada no
+  nosso projeto**. O projeto da INK não enviou nenhuma sessão nas medições. Se algum dia o GTM da INK deixar de carregar o Clarity dela, nada muda aqui.
+- o Clarity da INK continua rodando nas páginas onde o nosso nunca roda (login, pedidos, checkout); o que ele grava lá não é nosso e não passa por este módulo.
 
 ## Consentimento (decisão do dono)
 

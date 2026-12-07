@@ -59,9 +59,9 @@ test('aviso de cookies da INK ainda no DOM (hidden ou visível): nada carrega; n
   assert.equal(t.scripts().length, 1, 'navegar e mutações do DOM não carregam de novo');
 });
 
-test('as sessões da INK levam superficie=ink e a região, e todo campo em que a pessoa foca fica mascarado', async () => {
+test('nenhuma tag personalizada é enviada (o window.clarity pode ser o da INK), e todo campo em que a pessoa foca fica mascarado', async () => {
   const t = setup(); await tick(300);
-  assert.deepEqual([...(t.w.clarity.q || [])].map((a) => [...a]), [['set', 'superficie', 'ink'], ['set', 'regiao', 'sul']]);
+  assert.equal(typeof t.w.clarity, 'function'); assert.deepEqual([...(t.w.clarity.q || [])], [], 'nenhum clarity("set", ...) nosso');
   for (const tag of ['input', 'textarea', 'select']) {
     const field = t.doc.createElement(tag); t.doc.body.appendChild(field);
     field.dispatchEvent(new t.w.FocusEvent('focusin', { bubbles: true }));
@@ -98,10 +98,19 @@ test('com o aviso ainda pendente (nada carregado) o módulo não interfere nas v
   assert.equal(beforeVisit(t, '/usesul/orders'), false);
 });
 
-test('se já existe um window.clarity na página (alguém instalou na INK), não carregamos o script de novo, mas ainda marcamos a sessão', async () => {
-  const t = setup({ before: 'window.clarity = function () { (window.clarity.q = window.clarity.q || []).push(arguments); };' }); await tick(300);
-  assert.equal(t.scripts().length, 0);
-  assert.deepEqual([...(t.w.clarity.q || [])].map((a) => [...a]), [['set', 'superficie', 'ink'], ['set', 'regiao', 'sul']]);
+test('o Clarity da INK (GTM, outro projeto) já na página NÃO impede o nosso: o nosso script entra mesmo assim, e o window.clarity dela não é trocado', async () => {
+  const inks = `window.clarity = function () { (window.clarity.q = window.clarity.q || []).push(arguments); }; window.__inkClarity = window.clarity;
+    const s = document.createElement('script'); s.src = 'https://www.clarity.ms/tag/hrk9uhzp1n?ref=gtm2'; document.body.appendChild(s);`;
+  const t = setup({ before: inks }); await tick(300);
+  assert.deepEqual([...t.scripts()].sort(), ['https://www.clarity.ms/tag/hrk9uhzp1n?ref=gtm2', 'https://www.clarity.ms/tag/' + CLARITY_ID].sort());
+  assert.equal(t.w.clarity, t.w.__inkClarity, 'não substituímos o window.clarity que a INK criou');
+  await turboTo(t, OTHER_PRODUCT); await tick(300);
+  assert.equal(t.scripts().filter((src) => src.includes(CLARITY_ID)).length, 1, 'e só uma vez');
+});
+
+test('se o nosso script já está na página, não o inserimos de novo', async () => {
+  const t = setup({ before: `const s = document.createElement('script'); s.src = 'https://www.clarity.ms/tag/yv1dnesj58'; document.body.appendChild(s);` }); await tick(300);
+  assert.equal(t.scripts().filter((src) => src.includes(CLARITY_ID)).length, 1);
 });
 
 test('sem ID do projeto o Clarity simplesmente não existe', async () => {
