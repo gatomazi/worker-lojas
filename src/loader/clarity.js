@@ -1,6 +1,6 @@
 // clarity: Microsoft Clarity (mapas de calor e gravações de sessão) nas páginas da INK em que o loader já roda. O ID do projeto é público e vem de
-// src/stores.js (CLARITY_ID → STORE.clarity): o MESMO projeto do storefront; a sessão da INK leva superficie=ink e a região para separar no painel.
-// Desligada = nem o módulo entra no loader: a INK fica exatamente como é.
+// src/stores.js (CLARITY_ID → STORE.clarity): o MESMO projeto do storefront. Para separar INK × site no painel do Clarity, filtre pelo endereço da página
+// (loja.useorigens.com.br × www.useorigens.com.br): nenhuma tag personalizada é enviada daqui. Desligada = nem o módulo entra no loader.
 //
 // ONDE RODA: só no produto e nas páginas de casca de catálogo (home, listagem, coleções, sobre). NUNCA em conta, pedidos, rastreio, trocas, login, carrinho
 // ou checkout: gravação de sessão não pode pegar nome, endereço nem pedido. O Turbo Drive mantém o JavaScript vivo entre páginas e o Clarity carregado não se
@@ -12,8 +12,12 @@
 // do DOM, então carrega no instante em que o aviso some). É a mesma regra do tracking.js. Troque CLARITY_WAIT_FOR_NOTICE para false para gravar também sem
 // aceite (o storefront já decidiu assim em 25/09/2026, src/lib/consent/policy.ts, igual às tags nativas da INK).
 //
-// Se `window.clarity` já existir (alguém instalou na INK), não carregamos de novo. Nunca envia nada por conta própria além das tags `superficie` e `regiao`:
-// nem carrinho, nem cart_ref, nem dado pessoal; todo campo de formulário em que a pessoa foca fica mascarado (`data-clarity-mask`).
+// COEXISTÊNCIA COM O CLARITY DA INK: a INK carrega um Clarity PRÓPRIO por GTM (GTM-TJWKDN9, outro projeto) em todas as páginas, antes e independente do aceite.
+// Por isso um `window.clarity` já existente NÃO é motivo para desistir (era, e na 1ª visita o nosso nunca carregava): só deduplicamos o NOSSO script. Medido
+// em navegador real com a biblioteca real: com as duas tags na página, em qualquer ordem (o nosso antes, depois, ou logo após o aceite), a sessão é gravada no
+// NOSSO projeto. Não chamamos clarity('set', ...): o `window.clarity` pode ser o da INK, e tag nossa não entra no projeto dela.
+// Nunca envia nada por conta própria: nem carrinho, nem cart_ref, nem dado pessoal; todo campo de formulário em que a pessoa foca fica mascarado
+// (`data-clarity-mask`).
 export const CLARITY = String.raw`
   const CLARITY_ID = STORE.clarity || null;
   const CLARITY_WAIT_FOR_NOTICE = true;
@@ -30,20 +34,19 @@ export const CLARITY = String.raw`
     return shellPath(pathname) && CLARITY_SHELL_KINDS.indexOf(shellPageKind(pathname, INK_BASE)) >= 0;
   }
 
-  // O snippet oficial do Clarity, só com a guarda de "já existe" (a mesma do storefront).
+  // O snippet oficial do Clarity. A guarda é o NOSSO script (o da INK, de outro projeto, não conta). window.clarity só é criado se ninguém criou.
   function clarityLoad() {
     if (clarityState.loaded || !CLARITY_ID) return;
     clarityState.loaded = true;
-    if (typeof window.clarity !== 'function') {
-      window.clarity = function () { (window.clarity.q = window.clarity.q || []).push(arguments); };
+    const tag = 'https://www.clarity.ms/tag/' + CLARITY_ID;
+    if (!document.querySelector('script[src^="' + tag + '"]')) {
+      if (typeof window.clarity !== 'function') window.clarity = function () { (window.clarity.q = window.clarity.q || []).push(arguments); };
       const el = document.createElement('script');
       el.async = true;
-      el.src = 'https://www.clarity.ms/tag/' + CLARITY_ID;
+      el.src = tag;
       const first = document.getElementsByTagName('script')[0];
       if (first && first.parentNode) first.parentNode.insertBefore(el, first); else (document.head || document.documentElement).appendChild(el);
     }
-    window.clarity('set', 'superficie', 'ink');
-    window.clarity('set', 'regiao', STORE.region);
     document.addEventListener('focusin', (event) => {
       const field = event.target;
       if (field && field.matches && field.matches('input, textarea, select')) field.setAttribute('data-clarity-mask', 'True');
