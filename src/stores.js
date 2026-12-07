@@ -19,6 +19,10 @@
 //   theme          cor primária e de destaque (accent) da região, as MESMAS do storefront (src/lib/theme/region-theme.ts no useorigens): fixas aqui,
 //                  nunca vindas de parâmetro
 //   nextInk        domínio para onde a loja vai mudar na INK (host + prefixo). Só vale com SINGLE_STORE_DOMAIN=next (ver withInkDomain)
+// ID PÚBLICO do projeto do Microsoft Clarity que o loader instala na INK (módulo clarity, src/loader/clarity.js): o MESMO projeto do storefront
+// (NEXT_PUBLIC_CLARITY_PROJECT_ID); a sessão da INK leva superficie=ink. Entra em URL de script: formato validado em test/stores.test.js.
+export const CLARITY_ID = 'yv1dnesj58';
+
 export const STORES = Object.freeze({
   sul: Object.freeze({
     id: 'sul',
@@ -189,5 +193,6 @@ export const clientStore = (store = ACTIVE_STORE) => ({
   cities: store.storefront + store.storefrontBase + '#estados',
   search: store.storefront + store.storefrontBase + '/busca',
   ga: store.ga,
+  clarity: CLARITY_ID,
   theme: { primary: store.theme.primary, accent: store.theme.accent }
 });

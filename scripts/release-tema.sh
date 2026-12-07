@@ -27,6 +27,10 @@
 #   --add=product-wait                       <- liga a pílula "Criando camiseta…" da compra direta nas páginas da INK (produto e casca; docs/produto-em-criacao.md).
 #                                               Antes, confere que o storefront responde /api/personalizar/produto/<id> (404 JSON para um id que não existe);
 #                                               depois, que /__origens/produto/<id> responde o mesmo 404 JSON e que o loader traz o módulo. Rollback = a versão capturada.
+#   --add=clarity                            <- liga o Microsoft Clarity (mapas de calor/gravações; o mesmo projeto do storefront, sessões com superficie=ink) na INK (produto e
+#                                               casca de catálogo; NUNCA conta, pedidos, carrinho nem checkout), só depois do aceite do aviso de cookies da INK
+#                                               (docs/clarity-ink.md). Só navegador, nenhum gateway: depois, confere que o loader da PDP traz o módulo.
+#                                               Rollback = a versão capturada (o Clarity some da INK).
 #   --add=theme-account                      <- liga o tema da conta (login, pedidos, detalhe, rastreio, avaliação, trocas). As rotas da tela do login e de
 #                                               trocas vêm do TOML com este deploy; depois, smoke do login (só CSS, nenhum loader, "Voltar"/símbolo para a home
 #                                               do storefront) e do rastreio (casca), e a sonda (node scripts/checkout-routes.mjs probe --conta). Com a "Conta"
@@ -55,21 +59,21 @@ LOGIN_PAGE="$SITE_URL/useorigens/store_sessions/new"
 TRACKING_PAGE="$SITE_URL/useorigens/orders/trackings"
 STOREFRONT_HOME="${STOREFRONT_URL}/sul"
 PHRASE="PUBLICAR-TEMA-INK"
-usage() { sed -n '2,41p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,45p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 die() { log "PARADO: $*"; exit 1; }
 
 MODE=""; ADD="theme-pdp,theme-cart"; UPDATE=0; REMOVE=""
 for arg in "$@"; do case "$arg" in --deploy) MODE=deploy ;; --check) MODE=check ;; --add=*) ADD="${arg#--add=}" ;; --update) UPDATE=1; ADD="" ;; --remove=*) REMOVE="${arg#--remove=}" ;; -h|--help) usage; exit 0 ;; *) usage; log ""; log "argumento desconhecido: $arg"; exit 2 ;; esac; done
 if [ -n "$REMOVE" ]; then
-  ! printf '%s' "$REMOVE" | tr ',' '\n' | grep -qvxE 'promo-fab|auto-recommendations|pdp-share|size-guide|pdp-guide|size-fit|top-bar|cart-incentive|assistant|pdp-cep|pdp-coupons|post-add-kit|product-wait' || { log "--remove aceita só chaves fora do tema (recebido: $REMOVE)"; exit 2; }
+  ! printf '%s' "$REMOVE" | tr ',' '\n' | grep -qvxE 'promo-fab|auto-recommendations|pdp-share|size-guide|pdp-guide|size-fit|top-bar|cart-incentive|assistant|pdp-cep|pdp-coupons|post-add-kit|product-wait|clarity' || { log "--remove aceita só chaves fora do tema (recebido: $REMOVE)"; exit 2; }
   UPDATE=1; ADD=""
 fi
-[ "$UPDATE" = 1 ] || ! printf '%s' "$ADD" | tr ',' '\n' | grep -qvxE 'theme-pdp|theme-cart|theme-checkout|theme-account|top-bar|assistant|pdp-cep|pdp-coupons|post-add-kit|product-wait' || { log "--add aceita só theme-pdp, theme-cart, theme-checkout, theme-account, top-bar, assistant, pdp-cep, pdp-coupons, post-add-kit e product-wait (recebido: $ADD)"; exit 2; }
+[ "$UPDATE" = 1 ] || ! printf '%s' "$ADD" | tr ',' '\n' | grep -qvxE 'theme-pdp|theme-cart|theme-checkout|theme-account|top-bar|assistant|pdp-cep|pdp-coupons|post-add-kit|product-wait|clarity' || { log "--add aceita só theme-pdp, theme-cart, theme-checkout, theme-account, top-bar, assistant, pdp-cep, pdp-coupons, post-add-kit, product-wait e clarity (recebido: $ADD)"; exit 2; }
 WITH_CHECKOUT=0; printf '%s' "$ADD" | tr ',' '\n' | grep -qx theme-checkout && WITH_CHECKOUT=1
 WITH_ACCOUNT=0; printf '%s' "$ADD" | tr ',' '\n' | grep -qx theme-account && WITH_ACCOUNT=1
 WITH_TOPBAR=0; printf '%s' "$ADD" | tr ',' '\n' | grep -qx top-bar && WITH_TOPBAR=1
 WITH_ASSISTANT=0; printf '%s' "$ADD" | tr ',' '\n' | grep -qx assistant && WITH_ASSISTANT=1
-OFFERS=$(printf '%s' "$ADD" | tr ',' '\n' | grep -xE 'pdp-cep|pdp-coupons' | paste -sd, -)
+OFFERS=$(printf '%s' "$ADD" | tr ',' '\n' | grep -xE 'pdp-cep|pdp-coupons|clarity' | paste -sd, -)
 WITH_KIT=0; printf '%s' "$ADD" | tr ',' '\n' | grep -qx post-add-kit && WITH_KIT=1
 WITH_WAIT=0; printf '%s' "$ADD" | tr ',' '\n' | grep -qx product-wait && WITH_WAIT=1
 ACCOUNT_ON=0
@@ -192,14 +196,14 @@ smoke_assistant() {
   done
 }
 
-# Prazo e cupons à vista (pdp-cep, pdp-coupons): só navegador. O loader servido na PDP tem de trazer o módulo de cada chave.
+# Chaves só de navegador (pdp-cep, pdp-coupons, clarity): sem gateway. O loader servido na PDP tem de trazer o módulo de cada chave.
 smoke_pdp_offers() {
   local i loader r
   for i in 1 2 3 4 5 6; do
     loader=$(curl -sS --max-time 20 "$SITE_URL$(curl -sS --max-time 20 "$SAMPLE_PDP?origens_smoke=$(date +%s)" 2>/dev/null | grep -oE '/__origens/loader\.js\?v=[^"]+' | head -1 | sed 's/&amp;/\&/g')" 2>/dev/null)
     r=$(T_LOADER="$loader" node --input-type=module -e 'import(process.argv[1]).then((m)=>console.log(JSON.stringify(m.evaluatePdpOffers(process.env.T_LOADER,process.argv[2].split(",").filter(Boolean)))))' "$LIB" "$OFFERS")
-    [ "$(printf '%s' "$r" | json_field ok)" = "true" ] && { ok "prazo e cupons: o loader da PDP traz $OFFERS"; return 0; }
-    [ "$i" = 6 ] && { bad "prazo e cupons: $(printf '%s' "$r" | json_field problems)"; return 1; }
+    [ "$(printf '%s' "$r" | json_field ok)" = "true" ] && { ok "chaves só de navegador: o loader da PDP traz $OFFERS"; return 0; }
+    [ "$i" = 6 ] && { bad "chaves só de navegador: $(printf '%s' "$r" | json_field problems)"; return 1; }
     sleep 10
   done
 }
@@ -357,8 +361,8 @@ if [ "$UPDATE" = 1 ] && [ -n "$HEALTH_NOW" ]; then
   printf '%s' "$LIVE_FEATURES" | tr ',' '\n' | grep -qx theme-checkout && [ -n "$CHECKOUT_UUID" ] && WITH_CHECKOUT=1
   # O assistente no ar: depois do deploy, a INK tem de servir a abertura, o texto do botão e os temas fixos que o storefront publica.
   printf '%s' "$LIVE_FEATURES" | tr ',' '\n' | grep -qx assistant && WITH_ASSISTANT=1
-  # Prazo e cupons no ar: depois do deploy, o loader da PDP tem de continuar trazendo os módulos.
-  OFFERS=$(printf '%s' "$LIVE_FEATURES" | tr ',' '\n' | grep -xE 'pdp-cep|pdp-coupons' | paste -sd, -)
+  # Chaves só de navegador no ar (prazo, cupons, clarity): depois do deploy, o loader da PDP tem de continuar trazendo os módulos.
+  OFFERS=$(printf '%s' "$LIVE_FEATURES" | tr ',' '\n' | grep -xE 'pdp-cep|pdp-coupons|clarity' | paste -sd, -)
   # O kit no ar: depois do deploy, a INK tem de servir o mesmo kit do storefront.
   printf '%s' "$LIVE_FEATURES" | tr ',' '\n' | grep -qx post-add-kit && WITH_KIT=1
   # A camiseta em criação no ar: depois do deploy, o gateway e o módulo continuam lá.
@@ -422,7 +426,7 @@ node -e 'import(process.argv[1]).then((m)=>process.exit(m.sameThemeConfig(JSON.p
 smoke_theme || fail "smoke do tema reprovado: $(IFS='; '; echo "${FAILS[*]}")"
 if [ "$WITH_TOPBAR" = 1 ]; then smoke_top_bar || fail "smoke da faixa do topo reprovado: $(IFS='; '; echo "${FAILS[*]}")"; fi
 if [ "$WITH_ASSISTANT" = 1 ]; then smoke_assistant || fail "smoke do assistente reprovado: $(IFS='; '; echo "${FAILS[*]}")"; fi
-if [ -n "$OFFERS" ]; then smoke_pdp_offers || fail "smoke do prazo e dos cupons reprovado: $(IFS='; '; echo "${FAILS[*]}")"; fi
+if [ -n "$OFFERS" ]; then smoke_pdp_offers || fail "smoke das chaves só de navegador (prazo, cupons, clarity) reprovado: $(IFS='; '; echo "${FAILS[*]}")"; fi
 if [ "$WITH_KIT" = 1 ]; then smoke_kit || fail "smoke do kit reprovado: $(IFS='; '; echo "${FAILS[*]}")"; fi
 if [ "$WITH_WAIT" = 1 ]; then smoke_product_wait || fail "smoke da camiseta em criação reprovado: $(IFS='; '; echo "${FAILS[*]}")"; fi
 if [ "$WITH_CHECKOUT" = 1 ]; then

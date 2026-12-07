@@ -1,15 +1,14 @@
 // Funções puras do release do TEMA DA COMPRA NA INK (scripts/release-tema.sh; testadas em test/theme-release.test.js; sem rede, sem Wrangler).
 // O release liga `theme-pdp` e `theme-cart` no Worker da Sul PRESERVANDO tudo o que está em produção: as variáveis da versão ativa (escopo, allowlist,
 // features, regiões, domínio), os bindings e as rotas. Nada é adivinhado: uma captura ilegível ou divergente do health público para o release.
-import { FEATURE_NAMES } from '../../src/features.js';
+import { FEATURE_NAMES, MAX_FEATURES_LENGTH } from '../../src/features.js';
 
 /** O que este release liga. `theme-checkout` fica de fora: o Worker não tem rota no checkout (a exclusão da zona deixa compra e login com a INK). */
 export const THEME_FEATURES = ['theme-pdp', 'theme-cart'];
 /** O que `--remove` pode desligar: chaves só de navegador ou com gateway próprio. As do tema ficam de fora (as rotas do checkout e da conta vêm com elas). */
-export const REMOVABLE_FEATURES = ['promo-fab', 'auto-recommendations', 'pdp-share', 'size-guide', 'pdp-guide', 'size-fit', 'top-bar', 'cart-incentive', 'assistant', 'pdp-cep', 'pdp-coupons', 'post-add-kit', 'product-wait'];
+export const REMOVABLE_FEATURES = ['promo-fab', 'auto-recommendations', 'pdp-share', 'size-guide', 'pdp-guide', 'size-fit', 'top-bar', 'cart-incentive', 'assistant', 'pdp-cep', 'pdp-coupons', 'post-add-kit', 'product-wait', 'clarity'];
 /** As variáveis que o deploy passa por --var (o TOML é fail-closed nelas); as demais do TOML vão como estão e TÊM de ser iguais às da produção. */
 export const DEPLOY_VARS = ['ENABLE_WIDGET', 'WIDGET_ALLOWLIST', 'WIDGET_FEATURES', 'WIDGET_SCOPE_MODE'];
-const MAX_FEATURES_LENGTH = 320; // o mesmo teto de src/features.js parseFeatures
 const PRODUCT_PATH = /^\/useorigens\/product\/[a-z0-9][a-z0-9_-]{0,127}$/;
 
 const list = (raw) => String(raw || '').split(',').map((x) => x.trim()).filter(Boolean);

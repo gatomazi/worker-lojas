@@ -236,3 +236,12 @@ test('evaluateProductWait: before --add=product-wait the storefront answers a we
   assert.match(evaluateProductWait(notFound, { status: 503, type: 'application/json', body: '{"error":"unavailable"}' }, loader).problems[0], /HTTP 503/);
   assert.deepEqual(evaluateProductWait(notFound, notFound, buildLoaderSource([], ['theme-pdp'], 'product-catalog')).problems, ['o loader.js não traz o módulo product-wait']);
 });
+
+test('clarity: removable with --remove, and the PDP loader carries the module only when the key is on', async () => {
+  const { buildLoaderSource } = await import('../src/loader-source.js');
+  const { REMOVABLE_FEATURES } = await import('../scripts/lib/theme-release-lib.mjs');
+  assert.ok(REMOVABLE_FEATURES.includes('clarity'));
+  const on = buildLoaderSource([], ['theme-pdp', 'clarity'], 'product-catalog');
+  assert.deepEqual(evaluatePdpOffers(on, ['clarity']), { ok: true, problems: [] });
+  assert.deepEqual(evaluatePdpOffers(buildLoaderSource([], ['theme-pdp'], 'product-catalog'), ['clarity']).problems, ['o loader.js não traz o módulo clarity']);
+});
