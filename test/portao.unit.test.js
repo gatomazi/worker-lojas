@@ -155,6 +155,10 @@ test('o log não leva IP, cookie, URL nem User-Agent; leva só veredito, campanh
   assert.equal(logs[0].campaign, true);
   assert.equal(logs[0].asn, 28573);
   assert.equal((await run(post(GOOD))).logs[0].campaign, false);
+  // o navegador diz se a URL tem campanha (a política de referenciador da INK pode tirar a query do Referer); sem `c`, vale o Referer
+  assert.equal((await run(post({ ...GOOD, c: true }))).logs[0].campaign, true, 'c do navegador, Referer sem query');
+  assert.equal((await run(post({ ...GOOD, c: false }, { referer: PDP + '?utm_source=ig' }))).logs[0].campaign, false, 'c do navegador manda');
+  assert.equal((await run(post({ ...GOOD, c: 'sim' }, { referer: PDP + '?gclid=1' }))).logs[0].campaign, true, 'c que não é booleano cai no Referer');
 });
 
 test('dry-run só registra: nunca grava cookie, mesmo no auto aprovado', async () => {
@@ -198,7 +202,7 @@ test('a página do portão: sem GA4/pixel/INK, fora dos buscadores e com script 
 });
 
 // Executa o script do portão num "navegador" mínimo: elementos, navigator, fetch, location e sessionStorage de mentira.
-function browser({ languages = ['pt-BR', 'pt'], webdriver = false, touch = 0, ua = CHROME, replies = [{ ok: true }], referrer = 'https://www.google.com/', stored = null, rejectFetch = false } = {}) {
+function browser({ search = '?utm_source=ig', languages = ['pt-BR', 'pt'], webdriver = false, touch = 0, ua = CHROME, replies = [{ ok: true }], referrer = 'https://www.google.com/', stored = null, rejectFetch = false } = {}) {
   const calls = { fetch: [], replace: [] };
   const el = (id) => ({ id, hidden: false, textContent: '', disabled: false, handlers: {}, addEventListener(type, fn) { this.handlers[type] = fn; }, focus() { this.focused = true; } });
   const els = { 'uo-b': el('uo-b'), 'uo-s': el('uo-s'), 'uo-w': el('uo-w') };
@@ -207,7 +211,7 @@ function browser({ languages = ['pt-BR', 'pt'], webdriver = false, touch = 0, ua
   const sandbox = {
     navigator: { languages, language: languages[0], webdriver, maxTouchPoints: touch, userAgent: ua },
     document: { getElementById: (id) => els[id], referrer },
-    location: { href: PDP + '?utm_source=ig', replace: (href) => calls.replace.push(href) },
+    location: { href: PDP + search, search, replace: (href) => calls.replace.push(href) },
     sessionStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) },
     fetch: (url, init) => { calls.fetch.push({ url, init, body: JSON.parse(init.body) }); return rejectFetch ? Promise.reject(new Error('rede')) : Promise.resolve({ json: () => Promise.resolve(replies.shift() ?? { ok: false }) }); },
     URL, JSON, Array, Number, Date, String
@@ -224,8 +228,12 @@ test('script: conferência aprovada recarrega a MESMA URL (utm e origens_r intac
   assert.equal(b.calls.fetch[0].url, PORTAO_PATH);
   assert.equal(b.calls.fetch[0].init.method, 'POST');
   assert.equal(b.calls.fetch[0].init.credentials, 'same-origin');
-  assert.deepEqual(b.calls.fetch[0].body, { m: 'auto', l: 'pt-BR,en', w: false, t: 5, u: IPHONE, h: 'www.google.com' });
+  assert.deepEqual(b.calls.fetch[0].body, { m: 'auto', l: 'pt-BR,en', w: false, t: 5, u: IPHONE, h: 'www.google.com', c: true });
   assert.deepEqual(b.calls.replace, [PDP + '?utm_source=ig']);
+  const plain = browser({ search: '?origens_r=sul&variant=9' });
+  await plain.settle();
+  assert.equal(plain.calls.fetch[0].body.c, false, 'origens_r não é campanha');
+  for (const q of ['?fbclid=x', '?a=1&gclid=y', '?ttclid=z', '?utm_medium=cpc']) { const withCampaign = browser({ search: q }); await withCampaign.settle(); assert.equal(withCampaign.calls.fetch[0].body.c, true, q); }
 });
 
 test('script: reprovada mostra o botão (sem recarregar); o toque de verdade envia click e recarrega; clique sintético é ignorado', async () => {

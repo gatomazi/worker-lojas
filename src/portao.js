@@ -152,7 +152,7 @@ export async function handlePortao(request, url, cfg, log) {
   log('log', 'portao-' + kind, {
     ok: reasons.length === 0,
     reasons,
-    campaign: hasCampaign(request.headers.get('referer') || ''),
+    campaign: typeof payload.c === 'boolean' ? payload.c : hasCampaign(request.headers.get('referer') || ''),
     ref: typeof payload.h === 'string' ? payload.h.slice(0, 60) : '',
     asn: request.cf?.asn ?? null,
     country: request.cf?.country ?? null,
@@ -170,9 +170,12 @@ export async function handlePortao(request, url, cfg, log) {
 // ── a página do portão ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // Sem GA4, sem pixel, sem script da INK, sem cache, fora dos buscadores. O script é ES5 (Safari antigo). A volta (`location.replace`) mantém utm, fbclid e
 // origens_r; o referenciador externo da primeira abertura vira o da própria loja (o GA4 a conta como direta): custo conhecido, as campanhas pagas seguem pela URL.
+// `c`: a URL da página tem campanha (utm_*, fbclid, gclid, ttclid)? Vem do navegador porque o Referer do POST depende da política de referenciador da INK e pode
+// chegar sem a query: sem isto a medida "reprovação entre cliques de anúncio" do dry-run ficaria cega.
 const SIGNALS = "function sig(k){var l='';try{l=(n.languages&&n.languages.length?Array.prototype.slice.call(n.languages):[n.language||'']).join(',')}catch(e){}" +
   "var h='';try{h=new URL(document.referrer).hostname.slice(0,60)}catch(e){}" +
-  "return JSON.stringify({m:k,l:l,w:n.webdriver===true,t:n.maxTouchPoints||0,u:n.userAgent||'',h:h})}";
+  "var c=false;try{c=/[?&](utm_[a-z_]+|fbclid|gclid|ttclid)=/.test(location.search)}catch(e){}" +
+  "return JSON.stringify({m:k,l:l,w:n.webdriver===true,t:n.maxTouchPoints||0,u:n.userAgent||'',h:h,c:c})}";
 export const GATE_SCRIPT = "(function(){var n=navigator,b=document.getElementById('uo-b'),s=document.getElementById('uo-s'),w=document.getElementById('uo-w');" + SIGNALS +
   "function send(k){return fetch('" + PORTAO_PATH + "',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:sig(k)}).then(function(r){return r.json()})}" +
   "function go(){var t=0;try{t=Number(sessionStorage.getItem('uo_portao_t')||0);sessionStorage.setItem('uo_portao_t',String(Date.now()))}catch(e){}" +

@@ -56,7 +56,7 @@ printf 'dry-run' | npx wrangler secret put PORTAO_MODE -c wrangler.production.to
 npx wrangler tail use-sul-widget -c wrangler.production.toml --format json | grep portao-probe     # 20–30 min de amostra
 ```
 
-No dry-run cada abertura sem cookie manda um `portao-probe` com `ok`, `reasons`, `campaign` (a URL tinha `utm_`/`fbclid`/`gclid`/`ttclid`), `ref`, `asn`, `country`.
+No dry-run cada abertura sem cookie manda um `portao-probe` com `ok`, `reasons`, `campaign` (a URL tinha `utm_*`/`fbclid`/`gclid`/`ttclid`; vem do navegador, não do `Referer`, que depende da política de referenciador da INK), `ref`, `asn`, `country`.
 **Ir ou não ir:**
 - entre os que têm `campaign: true` (quase todos clientes reais de anúncio), a reprovação precisa ser ≈ 0; se passar de ~3%, **não ligar** e olhar os `reasons`;
 - no total, a reprovação deve acompanhar os ~99% de "English" do GA4 (se a maioria reprovar por `user-agent`, é o Opera/UA falsificado).
@@ -78,6 +78,7 @@ Trocar `PORTAO_SECRET` invalida todos os cookies (todos passam pelo portão de n
 
 - **Eleva o custo da farm, não é à prova de bot.** Quem a operar pode passar ajustando o idioma e o User-Agent do navegador (ou tocando no botão). Hoje ela não faz isso. Se adaptar, o passo seguinte é trocar o botão por um desafio do Cloudflare Turnstile (precisa de um widget criado pelo dono).
 - **Atribuição:** o referenciador externo da 1ª abertura (Google orgânico, Instagram sem UTM) vira o da própria loja e o GA4 a conta como direta. Campanhas pagas seguem pela URL. Em 11/12, orgânico + social sem UTM eram ~60 sessões/dia.
+- **O caminho de adaptação mais provável:** as exceções do portão (`X-Turbo-Request-Id`, `Turbo-Frame`, `Sec-Purpose`, `Sec-Fetch-Mode` diferente de `navigate`, User-Agent de pré-visualizador sem `Sec-Fetch-Mode: navigate`) olham cabeçalhos que o cliente controla, e esta farm já falsifica cabeçalhos (User-Agent, Referer): é a mesma classe de furo da isenção `OPR/` das regras 9 e 10. Se ela passar a mandar `X-Turbo-Request-Id` ou `Sec-Fetch-Mode: cors` nas aberturas, o portão deixa de pegá-la; a resposta é ainda não confiar nesses cabeçalhos (ex.: exigir o cookie também nas sub-requisições que levam a página inteira) ou ir para o Turnstile.
 - Só protege a **página de produto** (a home e as coleções ficam de fora nesta versão).
 - Cliente com JavaScript desligado vê o aviso para ativá-lo (a loja da INK não funciona sem ele de qualquer jeito); com cookies bloqueados vê o aviso de cookies em vez de entrar em laço.
 - Os logs (`console.log`) só aparecem com `wrangler tail`; não há observabilidade persistente ligada neste Worker.
