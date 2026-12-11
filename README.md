@@ -22,6 +22,8 @@ Estado: **Fase 2C (allowlist), nada publicado**. Sem deploy, sem rota em produç
 
 `WIDGET_FEATURES`: módulos do loader por deploy (`return-link`, `post-add-discovery`, `city-search`, `cart-discovery`, `cart-mirror`, `product-discovery`, `header-nav`, `list-session`, `promo-fab`, `auto-recommendations`, `pdp-share`, `size-guide`, `pdp-guide`, `size-fit`, `theme-pdp`, `theme-cart`, `theme-checkout`, `product-wait`, `clarity`); ausente = `return-link`; nome desconhecido = nenhum módulo. Arquitetura em [`docs/architecture-loader.md`](docs/architecture-loader.md); guia da página de produto em [`docs/pdp-guide.md`](docs/pdp-guide.md); tema da compra (PDP, carrinho e checkout com a cara do site) em [`docs/tema-fluxo-ink.md`](docs/tema-fluxo-ink.md); camiseta em criação (a pílula da compra direta do storefront também na INK) em [`docs/produto-em-criacao.md`](docs/produto-em-criacao.md); Microsoft Clarity na INK (`clarity`) em [`docs/clarity-ink.md`](docs/clarity-ink.md).
 
+`PORTAO_MODE` / `PORTAO_SECRET` (segredos, não variáveis): o portão contra a raspagem das páginas de produto (`off` por padrão; `dry-run`; `on[:%]`). Independe do widget. Ver [`docs/portao-raspador.md`](docs/portao-raspador.md).
+
 `ENABLE_WIDGET`: `"false"` (padrão, e qualquer valor desconhecido) · `"dry-run"` (nada é reescrito; só loga o caminho) · `"true"`.
 
 `WIDGET_ALLOWLIST`: caminhos **exatos** de produto separados por vírgula, ex. `"/usesul/product/serra-catarinense"`. Vazia, ausente ou com qualquer entrada malformada = **nenhuma página** (fail-closed). Sem curinga, prefixo, query ou barra final.
