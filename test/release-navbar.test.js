@@ -30,6 +30,9 @@ test('parseVersionBindings: finds vars and non-var bindings at any depth of the 
   assert.deepEqual(parseVersionBindings(JSON.stringify(api)), { vars: { ENABLE_WIDGET: 'true', WIDGET_FEATURES: 'a,b' }, bindings: [{ type: 'kv_namespace', name: 'CART_REFS' }] });
   assert.deepEqual(parseVersionBindings(JSON.stringify({ bindings: [{ type: 'plain_text', name: 'X', value: 'y' }] })).vars, { X: 'y' });
   for (const bad of ['', 'not json', '{}', '{"bindings":"x"}', '{"bindings":[1]}', null, undefined]) assert.equal(parseVersionBindings(bad), null, String(bad));
+  // os segredos do portão (PORTAO_MODE/PORTAO_SECRET) persistem entre deploys e ficam fora da comparação com o TOML; outros segredos e bindings continuam contando
+  const withPortao = { bindings: [{ type: 'plain_text', name: 'ENABLE_WIDGET', value: 'true' }, { type: 'kv_namespace', name: 'CART_REFS' }, { type: 'secret_text', name: 'PORTAO_MODE' }, { type: 'secret_text', name: 'PORTAO_SECRET' }, { type: 'secret_text', name: 'OUTRO_SEGREDO' }] };
+  assert.deepEqual(parseVersionBindings(JSON.stringify(withPortao)), { vars: { ENABLE_WIDGET: 'true' }, bindings: [{ type: 'kv_namespace', name: 'CART_REFS' }, { type: 'secret_text', name: 'OUTRO_SEGREDO' }] });
 });
 
 test('planNavbarRelease: preserves the captured scope, allowlist and ENABLE_WIDGET and adds ONLY header-nav', () => {

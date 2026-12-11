@@ -71,7 +71,9 @@ export function parseVersionBindings(output) {
   const vars = {}; const others = [];
   for (const b of list) {
     if (b.type === 'plain_text') { const v = b.text !== undefined ? b.text : b.value; if (typeof v === 'string') vars[b.name] = v; }
-    else others.push({ type: String(b.type), name: b.name });
+    // O portão contra raspagem (src/portao.js) vive em SEGREDOS (PORTAO_MODE, PORTAO_SECRET): o `wrangler deploy` não os toca, então nenhum release os carrega
+    // nem os compara com o TOML; sem esta exceção a captura os veria como bindings fora do TOML e todo release pararia.
+    else if (!/^PORTAO_/.test(b.name)) others.push({ type: String(b.type), name: b.name });
   }
   return { vars, bindings: others };
 }

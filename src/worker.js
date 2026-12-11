@@ -19,6 +19,7 @@ import { onFormerHost, domainMoveRedirect, formerHomeOn } from './domain-move.js
 import { legacyRedirect, legacyRedirectOn } from './legacy-redirect.js';
 import { oldCollectionRedirect } from './old-collections.js';
 import { THEME_PATH, SURFACES, SURFACE_FEATURE, createThemeSource, activeSurfaces, buildThemeCss, themeQuery, themeLinkTag, parseSurfaceParam, checkoutPageKind, accountPageKind, ACCOUNT_CSS_ONLY, incentiveAttr } from './theme.js';
+import { PORTAO_PATH, parsePortao, gateCandidate, isBypassed, hasValidCookie, gatePage, handlePortao, withProbe } from './portao.js';
 
 // UM Worker por loja: STORE_ID (var do TOML da loja) escolhe host, prefixo, storefront e KV em src/stores.js. Sem STORE_ID = Use Sul (o Worker em produção nunca
 // declarou a variável). STORE_ID desconhecido = fail-closed: só o health responde e todo o resto vai direto à INK.
@@ -315,6 +316,7 @@ export function createWorker(upstream, { gateway = null, cartRefs = createCartRe
       const features = parseFeatures(env.WIDGET_FEATURES);
       const scope = parseScopeMode(env.WIDGET_SCOPE_MODE);
       const served = parseServedRegions(env.SERVE_REGIONS, store);
+      const portao = parsePortao(env);
 
       // Health não depende da origem: valida a publicação antes de qualquer ativação. Sem loja válida (STORE_ID desconhecido) só o health responde.
       if (url.pathname === HEALTH_PATH || (url.pathname === '/__health' && (!store || url.hostname !== store.inkHost))) {
@@ -341,6 +343,10 @@ export function createWorker(upstream, { gateway = null, cartRefs = createCartRe
           shell_pages: store ? shellEnabled(scope.mode, features.features, store.shellPages) : false,
           features_status: features.status,
           widget_features: store ? features.features : [],
+          // Portão contra raspagem (src/portao.js): o estado e a porcentagem (nunca o segredo).
+          portao_mode: store ? portao.mode : 'off',
+          portao_status: portao.status,
+          portao_percent: portao.percent,
           // Só a EXISTÊNCIA do binding do KV desta loja (nunca o id nem o conteúdo).
           kv_bound: store ? Boolean(env[store.kvBinding]) : false,
           cart_ref_stats: cartRefs.stats()
@@ -371,6 +377,28 @@ export function createWorker(upstream, { gateway = null, cartRefs = createCartRe
         if (old) return old;
       }
 
+      // Portão contra raspagem (src/portao.js): a 1ª abertura de uma página de produto por um navegador sem o cookie do portão. Independe do widget (ENABLE_WIDGET)
+      // e falha ABERTA: qualquer erro nosso segue para a página da INK. Em dry-run a página sai como sempre, com um sinalizador que só manda o veredito ao log.
+      let probe = false;
+      if (portao.mode !== 'off' && gateCandidate(request, url, store)) {
+        try {
+          if (!isBypassed(request) && (portao.mode === 'dry-run' || Math.random() * 100 < portao.percent) && !(await hasValidCookie(request, portao.key))) {
+            if (portao.mode === 'on') {
+              logEvent('log', 'portao-gate', { asn: request.cf?.asn ?? null, country: request.cf?.country ?? null });
+              return gatePage();
+            }
+            probe = true;
+          }
+        } catch (_) {
+          logEvent('error', 'portao-failed', {});
+          probe = false;
+        }
+      }
+      const finish = (response) => {
+        if (!probe) return response;
+        try { return withProbe(response); } catch (_) { return response; }
+      };
+
       // A região do visitante decide o que ele vê (loja única); sem SERVE_REGIONS ela é sempre a da loja e `view` é a própria loja.
       const visitor = visitorRegion(url, request.headers.get('cookie'), served.regions, store);
       const view = storeView(store, visitor.region);
@@ -382,6 +410,16 @@ export function createWorker(upstream, { gateway = null, cartRefs = createCartRe
         return serveLoader(request, url, mode, allowlist, features, scope, served.regions.includes(r) ? storeView(store, r) : view);
       }
       if (url.pathname === DISCOVERY_PATH) return serveDiscovery(request, url, mode, features);
+      // Conferência do portão (POST do script da página do portão e do sinalizador do dry-run); desligado = a INK responde (404 dela).
+      if (url.pathname === PORTAO_PATH) {
+        if (portao.mode === 'off') return passThrough(request, upstream);
+        try {
+          return await handlePortao(request, url, portao, logEvent);
+        } catch (_) {
+          logEvent('error', 'portao-verdict-failed', {});
+          return Response.json({ error: 'unavailable' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+        }
+      }
       // Gateway de busca: só com a flag ligada E a feature city-search; caso contrário a INK responde (404 dela).
       // Ponte do espelho do carrinho: só com true + cart-mirror (e o KV DESTA LOJA provisionado); senão a INK responde.
       if (url.pathname === CART_REF_PATH || url.pathname.startsWith(CART_REF_PATH + '/')) {
@@ -470,13 +508,13 @@ export function createWorker(upstream, { gateway = null, cartRefs = createCartRe
       }
 
       // Sem nenhum módulo liberado não há o que injetar (fail-closed).
-      if (mode === 'false' || features.features.length === 0 || !isEligibleRequest(request, url, shellEnabled(scope.mode, features.features, store.shellPages), store)) return remember(await passThrough(request, upstream));
+      if (mode === 'false' || features.features.length === 0 || !isEligibleRequest(request, url, shellEnabled(scope.mode, features.features, store.shellPages), store)) return finish(remember(await passThrough(request, upstream)));
       // Falha ABERTA: qualquer erro nosso ao reescrever devolve a página original da INK (a compra nunca depende do widget).
       try {
-        return remember(await injectLoader(request, url, mode, allowlist, features, scope, view, upstream, servicesOf(view).theme));
+        return finish(remember(await injectLoader(request, url, mode, allowlist, features, scope, view, upstream, servicesOf(view).theme)));
       } catch (_) {
         logEvent('error', 'inject-failed', { path: url.pathname });
-        return remember(await passThrough(request, upstream));
+        return finish(remember(await passThrough(request, upstream)));
       }
     }
   };
