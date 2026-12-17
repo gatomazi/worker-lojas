@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { normalizeNavbar } from '../src/navbar-gateway.js';
 import { STORES } from '../src/stores.js';
-import { BACK_LABEL, STOREFRONT_HOME, desktopNav, esc, logoHtml, menuSections, mobileMenu, topoCss } from '../src/artigos/topo.js';
+import { ACCOUNT_LINK, BACK_LABEL, STOREFRONT_HOME, desktopNav, esc, logoHtml, menuSections, mobileMenu, topoCss } from '../src/artigos/topo.js';
 import { eligiblePath, topoEnabled } from '../src/artigos/escopo.js';
 
 // O payload REAL da vitrine (/api/navbar/sul, público) passa pelo mesmo normalizador da INK: o topo do artigos nunca vê um formato que a INK não veria.
@@ -36,10 +36,10 @@ test('topo: "Artigos ▾" (Canecas, Ecobags) é um dropdown depois de Categorias
   assert.ok(panel.indexOf('>Categorias<') < panel.indexOf('>' + articles.label + '<') && panel.indexOf('>' + articles.label + '<') < panel.indexOf('>' + SITE.blocks.find((b) => b.kind === 'states').label + '<'));
 });
 
-test('topo: todo endereço de saída é https da origem da vitrine (fora os dois links da própria Uma Penca)', () => {
+test('topo: todo endereço de saída é https da origem da vitrine (fora os links da própria Uma Penca: Loja, Contato e Minha conta)', () => {
   for (const html of [desktopNav(SITE), mobileMenu(SITE)]) {
     for (const href of hrefs(html)) {
-      assert.ok(href === '/' || href === '/fale-conosco' || href.startsWith(STORES.sul.storefront + '/'), 'href fora do esperado: ' + href);
+      assert.ok(href === '/' || href === '/fale-conosco' || href === ACCOUNT_LINK.href || href.startsWith(STORES.sul.storefront + '/'), 'href fora do esperado: ' + href);
     }
   }
 });
@@ -52,6 +52,23 @@ test('topo: celular — "Voltar para a Use Origens" é o primeiro link, depois a
   assert.ok(panel.lastIndexOf('Loja') > panel.lastIndexOf(SITE.blocks[SITE.blocks.length - 1].label));
   const menu = mobileMenu(SITE);
   assert.match(menu, /^<details class="oa-m" data-origens-artigos="menu"><summary class="oa-m-btn" aria-label="Menu">/);
+});
+
+test('topo: celular — "Minha conta" (o login da Uma Penca) vem no alto, logo depois da cidade, uma vez só, e leva à rota de conta da própria Uma Penca', () => {
+  assert.deepEqual(ACCOUNT_LINK, { label: 'Minha conta', href: '/minha-conta' });
+  const menu = mobileMenu(SITE);
+  const links = hrefs(menu);
+  assert.deepEqual(links.slice(0, 3), [STOREFRONT_HOME, SITE.journey.url, ACCOUNT_LINK.href], 'Voltar, cidade, conta');
+  assert.equal(links.filter((h) => h === ACCOUNT_LINK.href).length, 1, 'aparece uma vez');
+  assert.match(menu, /<a class="oa-acct" href="\/minha-conta"><svg[^>]*aria-hidden="true">.*<\/svg><span>Minha conta<\/span><\/a>/);
+  assert.ok(menu.indexOf(SITE.journey.menuLabel) < menu.indexOf('>Minha conta<') && menu.indexOf('>Minha conta<') < menu.indexOf('>' + esc(SITE.blocks[0].label) + '<'), 'depois da cidade e antes dos blocos');
+  // no computador a conta é o ícone da Uma Penca (intacto): nem a navegação inline nem o "Menu ▾" estreito a duplicam
+  assert.equal(hrefs(desktopNav(SITE)).includes(ACCOUNT_LINK.href), false);
+  assert.equal(hrefs(menuSections(SITE)).includes(ACCOUNT_LINK.href), false);
+  // o login/conta seguem FORA do escopo do Worker: a página de login mantém o topo nativo
+  assert.equal(eligiblePath(ACCOUNT_LINK.href), false);
+  assert.equal(eligiblePath('/entrar'), false);
+  assert.match(topoCss(), /\.oa-acct\{/);
 });
 
 test('topo: nenhum script nosso — HTML e CSS apenas', () => {
