@@ -9,9 +9,9 @@
 |---|---|---|
 | Computador | logo em texto, Loja, Contato | etiqueta + **USE ORIGENS** (leva à vitrine), **Sua cidade**, **Estados ▾**, **Categorias ▾**, os links da barra (Canecas, Natal com a cor do CMS), e ao fim **Loja** e **Contato** da Uma Penca |
 | Computador estreito (768–1099 px) | igual | tudo num único **Menu ▾** |
-| Celular | ☰ que só abria Loja/Contato | ☰ nosso: **← Voltar para a Use Origens** no alto, "Encontre aqui a sua cidade", os blocos do menu da vitrine, e Loja/Contato no fim |
+| Celular | ☰ que abria Conta \| Pedidos \| Loja \| Contato | ☰ nosso: **← Voltar para a Use Origens** no alto, "Encontre aqui a sua cidade", **Minha conta** (o login da Uma Penca), os blocos do menu da vitrine, e Loja/Contato no fim |
 
-A lupa, a conta e a sacola são as da Uma Penca, intactas (a sacola continua abrindo o painel dela). A cor do topo continua a da loja (o verde `#4d543d`).
+A lupa, a conta e a sacola do computador são as da Uma Penca, intactas (a sacola continua abrindo o painel dela). A cor do topo continua a da loja (o verde `#4d543d`).
 Capturas em `docs/screenshots/artigos-topo/`.
 
 ## Como funciona
@@ -65,6 +65,11 @@ caminho de volta mínimo, sem Worker. Serve de plano B se o item 1 acima falhar.
   no domínio compartilhado (conferido: `/norte` não manda `Set-Cookie`) e os links dos cartões levam direto ao artigo, sem `?origens_r=`. Então "Voltar para a Use Origens" leva a `/sul`, e "Estados"
   mostra PR, SC e RS, mesmo para quem veio de uma caneca do Norte. O jeito de espelhar a INK é o storefront acrescentar `?origens_r=<região>` aos links para o artigos e este Worker ler o parâmetro
   (`storeView(STORES.sul, região)` já devolve a navbar e a base da região). É mudança no storefront, fora deste PR.
+- **Login no celular ("Minha conta"):** abaixo de 768 px o cabeçalho com a conta fica escondido e o login só existia na gaveta nativa (Conta | Pedidos), que o nosso ☰ substitui. O link vai
+  para `/minha-conta` (`ACCOUNT_LINK`), rota da própria Uma Penca no mesmo domínio: deslogado, ela cai em `/entrar/?back=minha-conta` (formulário de login, topo nativo; `/entrar` e `/minha-conta`
+  ficam FORA do escopo de propósito) e volta para a conta depois de entrar. Continua sem script. O "Conta" da gaveta nativa não tem endereço (abre um painel por script), por isso não dava para copiá-lo.
+  **"Pedidos" não foi recriado:** não achamos rota própria (`/pedidos`, `/meus-pedidos`, `/orders` dão 404; deslogado, o "Pedidos" nativo só abre o mesmo login). Presume-se que os pedidos fiquem dentro de
+  "Minha conta"; conferir com uma conta de verdade antes de afirmar. No computador (inclusive no "Menu ▾" de 768–1099 px) o ícone de conta da Uma Penca está à vista e o link não se duplica.
 - **Rótulos "Loja" e "Contato":** mantidos como o painel da Uma Penca os publica. Com "Canecas" (da vitrine) ao lado, "Loja" pode confundir; trocar por "Todas as canecas" é uma linha em `NATIVE_LINKS` (`src/artigos/topo.js`).
 - **Rodapé e aviso de cookies:** o rodapé da Uma Penca não mudou. O aviso de cookies dela (fixo, z-index 30) cobre o pé da gaveta do celular até a pessoa clicar em "Concordar".
 - **Medição dos cliques de volta:** os links de saída não têm GA4/Meta próprios (a Uma Penca tem o pixel dela). Se quiser medir, é um passo à parte.
@@ -72,6 +77,7 @@ caminho de volta mínimo, sem Worker. Serve de plano B se o item 1 acima falhar.
 
 ## Testes
 
-- `test/artigos.topo.test.js` (puro): marcação, escape, endereços, escopo, interruptor.
+- `test/artigos.topo.test.js` (puro): marcação, escape, endereços, "Minha conta" só no celular, escopo, interruptor.
 - `test/artigos.workerd.test.js` (workerd real, Uma Penca e vitrine simuladas): topo aplicado; vitrine lida uma vez e sem cookie; fora do escopo nada muda; interruptor; fail-aberto (500, não-JSON, JSON quebrado, esquema, região errada, rede, lentidão); redirect/404/não-HTML; fragmento; saúde.
-- `scripts/qa-artigos.mjs` (navegador real, loja real, Worker local): 26 conferências (inclui: a sacola e a lupa da Uma Penca fechadas antes e abertas depois do toque, no computador e no celular) e as capturas.
+- **Limitação (17/12/2026):** a Cloudflare passou a devolver o desafio "Um momento…" (403) ao Playwright em `artigos.useorigens.com.br`, com ou sem janela, e a regra de pular o WAF só cobre `loja.` e `www.`. Por isso `qa-artigos.mjs` cai logo na 1ª página; enquanto for assim, conferir num Chrome de verdade (o desafio não aparece).
+- `scripts/qa-artigos.mjs` (navegador real, loja real, Worker local): 28 conferências (inclui: "Minha conta" na gaveta do celular e o toque nela chegando ao login; a sacola e a lupa da Uma Penca fechadas antes e abertas depois do toque, no computador e no celular) e as capturas.
