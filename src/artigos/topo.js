@@ -3,8 +3,8 @@
 // Tudo é HTML e CSS montados NO SERVIDOR a partir do `site` que a vitrine publica (normalizeSite, o mesmo da INK): nenhum script nosso roda no navegador.
 //   Computador (≥ 768 px): [logo] [Sua cidade] [Estados ▾] [Categorias ▾] [barra: Canecas, Natal…] | [Loja] [Contato]; a lupa, a conta e a sacola são as da
 //                          Uma Penca, intactas. Abaixo de 1100 px a navegação cabe num único "Menu ▾" (o mesmo painel do celular).
-//   Celular (< 768 px):    o ☰ nativo (que só abre "Loja/Contato") dá lugar ao nosso, com "Voltar para a Use Origens" no alto, "Encontre aqui a sua cidade",
-//                          os blocos do menu da vitrine e, no fim, Loja e Contato da Uma Penca.
+//   Celular (< 768 px):    o ☰ nativo (que abre "Conta | Pedidos | Loja | Contato") dá lugar ao nosso, com "Voltar para a Use Origens" no alto, "Encontre aqui a sua
+//                          cidade", "Minha conta" (o login da Uma Penca), os blocos do menu da vitrine e, no fim, Loja e Contato da Uma Penca.
 // Todo texto vem do payload já validado (sem "<" nem ">") e passa por esc() de novo aqui; todo endereço de saída é https e da origem da vitrine.
 // "Loja" e "Contato" são os dois links que o painel da Uma Penca já publica (DESKTOP_MENU): ficam como estão, só mudam de lugar.
 import { STORES } from '../stores.js';
@@ -16,12 +16,18 @@ export const BACK_LABEL = 'Voltar para a Use Origens';
 // Links próprios da Uma Penca, no mesmo domínio: mantidos como o painel deles os publica.
 export const NATIVE_LINKS = Object.freeze([{ label: 'Loja', href: '/' }, { label: 'Contato', href: '/fale-conosco' }]);
 
+// O login da Uma Penca no celular. No computador a conta é o ícone do cabeçalho deles (intacto), mas abaixo de 768 px esse cabeçalho fica escondido e o login só existia na
+// gaveta nativa (Conta | Pedidos), que o nosso ☰ substitui. O link vai à página de conta da PRÓPRIA Uma Penca, no mesmo domínio e sem script: deslogado, ela cai no login
+// (/entrar/?back=minha-conta) e volta para a conta depois de entrar. É uma rota de verdade, ao contrário do "Conta" da gaveta nativa, que só abre um painel por script.
+export const ACCOUNT_LINK = Object.freeze({ label: 'Minha conta', href: '/minha-conta' });
+
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ESC[c]);
 
 const CHEVRON = '<svg class="oa-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 const ARROW_BACK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
+const USER_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
 const MENU_ICON = '<svg class="oa-ico-open" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'
   + '<svg class="oa-ico-close" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
@@ -52,13 +58,15 @@ function dropdown(label, body, cls = '') {
 }
 
 // O menu inteiro em seções: usado no celular (gaveta) e no "Menu ▾" do computador estreito. `site.blocks` é o menu do celular da vitrine, na ordem e com
-// os títulos publicados; o endereço de "Voltar" é a home da vitrine.
-export function menuSections(site) {
+// os títulos publicados; o endereço de "Voltar" é a home da vitrine. `account` põe "Minha conta" logo abaixo da cidade (no alto, onde a gaveta nativa tinha Conta):
+// só a gaveta do celular o pede; no "Menu ▾" do computador estreito o ícone de conta da Uma Penca está visível e não se duplica.
+export function menuSections(site, { account = false } = {}) {
   const back = '<a class="oa-back" href="' + esc(STOREFRONT_HOME) + '">' + ARROW_BACK + '<span>' + esc(BACK_LABEL) + '</span></a>';
   const city = '<a class="oa-city" href="' + esc(site.journey.url) + '">' + esc(site.journey.menuLabel) + '</a>';
+  const mine = account ? '<a class="oa-acct" href="' + esc(ACCOUNT_LINK.href) + '">' + USER_ICON + '<span>' + esc(ACCOUNT_LINK.label) + '</span></a>' : '';
   const blocks = site.blocks.map((b) => '<section class="oa-sec"><h3 class="oa-h">' + esc(b.label) + '</h3>' + list(b.items) + '</section>').join('');
   const here = '<section class="oa-sec"><h3 class="oa-h">Nesta loja</h3><ul class="oa-list">' + NATIVE_LINKS.map((n) => '<li><a class="oa-r" href="' + esc(n.href) + '"><span class="oa-rt">' + esc(n.label) + '</span></a></li>').join('') + '</ul></section>';
-  return back + city + blocks + here;
+  return back + city + mine + blocks + here;
 }
 
 // Computador: a navegação inline (≥ 1100 px) e, abaixo disso, um único "Menu ▾".
@@ -78,7 +86,7 @@ export function desktopNav(site) {
 
 // Celular: o ☰ e a gaveta (um <details>: abre e fecha sem script; o ícone vira ✕ aberto).
 export function mobileMenu(site) {
-  return '<details class="oa-m" data-origens-artigos="menu"><summary class="oa-m-btn" aria-label="Menu">' + MENU_ICON + '</summary><div class="oa-m-panel">' + menuSections(site) + '</div></details>';
+  return '<details class="oa-m" data-origens-artigos="menu"><summary class="oa-m-btn" aria-label="Menu">' + MENU_ICON + '</summary><div class="oa-m-panel">' + menuSections(site, { account: true }) + '</div></details>';
 }
 
 // O logo: a etiqueta da vitrine e o nome, no mesmo desenho do topo da vitrine. Vai DENTRO do link do logo nativo (que passa a levar à vitrine).
@@ -100,7 +108,7 @@ export function topoCss(accent = STORE.theme.accent) {
     '@media (min-width:1100px){.oa-inline{display:flex}.oa-compact{display:none}}',
     '.oa-l,.oa-t{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 13px;border-radius:8px;color:#fff;font-size:15px;font-weight:500;line-height:1;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background-color .15s}',
     '.oa-l:hover,.oa-t:hover,.oa-dd:hover>.oa-t,.oa-dd:focus-within>.oa-t{background:rgba(255,255,255,.14);color:#fff}',
-    '.oa-l:focus-visible,.oa-t:focus-visible,.oa-back:focus-visible,.oa-r:focus-visible,.oa-city:focus-visible{outline:2px solid ' + accent + ';outline-offset:2px}',
+    '.oa-l:focus-visible,.oa-t:focus-visible,.oa-back:focus-visible,.oa-r:focus-visible,.oa-city:focus-visible,.oa-acct:focus-visible{outline:2px solid ' + accent + ';outline-offset:2px}',
     '.oa-l.oa-hl{font-weight:700}.oa-l.oa-hl:hover{filter:brightness(1.08)}',
     '.oa-n{opacity:.88}',
     '.oa-sep{display:inline-block;width:1px;height:20px;margin:0 8px;background:rgba(255,255,255,.28)}',
@@ -120,6 +128,8 @@ export function topoCss(accent = STORE.theme.accent) {
     '.oa-back{display:flex;align-items:center;gap:8px;margin-bottom:6px;padding:11px 12px;border-radius:10px;background:#4d543d;color:#fff;font-size:15px;font-weight:700;text-decoration:none}',
     '.oa-back:hover{color:#fff;filter:brightness(1.12)}',
     '.oa-city{display:block;margin:0 0 4px;padding:11px 12px;border-radius:10px;background:#f4efe3;color:#1f2417;font-size:15px;font-weight:700;text-decoration:none}',
+    '.oa-acct{display:flex;align-items:center;gap:8px;margin:0 0 4px;padding:11px 12px;border:1px solid rgba(0,0,0,.14);border-radius:10px;background:#fff;color:#1f2417;font-size:15px;font-weight:600;text-decoration:none}',
+    '.oa-acct:hover{background:#f4efe3;color:#1f2417}',
     '.oa-sec{margin-top:10px}.oa-h{margin:0;padding:8px 10px 4px;color:#6b6f60;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}',
     // celular: o ☰ nosso no lugar do nativo (que só abria Loja/Contato), o logo ao centro e a gaveta de tela cheia abaixo da barra
     '#header-mobile #header-drawer-icon{display:none!important}',

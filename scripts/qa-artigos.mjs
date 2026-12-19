@@ -114,6 +114,8 @@ try {
   check('celular: com a página rolada, a barra continua no alto e a gaveta ocupa o resto da tela', panel.header === 0 && panel.top === 46 && panel.height === panel.vh - 46, JSON.stringify(panel));
   const open2 = await m.page.evaluate(() => { const d = document.querySelector('[data-origens-artigos="menu"]'); const first = d.querySelector('.oa-m-panel a'); return { open: d.open, first: first && first.textContent.trim(), firstHref: first && first.getAttribute('href') }; });
   check('celular: tocar no ☰ abre a gaveta com "Voltar para a Use Origens" em primeiro', open2.open && /Voltar para a Use Origens/.test(open2.first) && open2.firstHref === 'https://useorigens.com.br/sul', JSON.stringify(open2));
+  const acct = await m.page.evaluate(() => { const links = [...document.querySelectorAll('.oa-m-panel a')]; const i = links.findIndex((a) => a.getAttribute('href') === '/minha-conta'); const el = links[i]; const r = el && el.getBoundingClientRect(); return { index: i, text: el && el.textContent.trim(), visible: !!r && r.width > 0 && r.top >= 46 && r.bottom <= innerHeight }; });
+  check('celular: a gaveta tem "Minha conta" (o login da Uma Penca) em terceiro, depois de Voltar e da cidade, visível sem rolar a gaveta', acct.index === 2 && acct.text === 'Minha conta' && acct.visible, JSON.stringify(acct));
   await shot(m.page, 'mobile-menu');
   await m.page.tap('[data-origens-artigos="menu"] summary'); await m.page.waitForTimeout(300);
   check('celular: tocar de novo fecha a gaveta', await m.page.evaluate(() => !document.querySelector('[data-origens-artigos="menu"]').open));
@@ -126,6 +128,15 @@ try {
   const mp = await open(phone, PRODUCT);
   check('celular/artigo: o topo também entra na página do produto', await mp.page.evaluate(() => !!document.querySelector('[data-origens-artigos="menu"]')));
   await shot(mp.page, 'mobile-artigo');
+
+  // Tocar em "Minha conta" leva ao login da própria Uma Penca (só abre a página: nada é digitado nem enviado) e a página de login fica com o topo NATIVO deles (fora do escopo).
+  const lg = await open(phone, '/');
+  await lg.page.tap('[data-origens-artigos="menu"] summary'); await lg.page.waitForTimeout(400);
+  await Promise.all([lg.page.waitForURL(/\/entrar\//, { timeout: 30000 }), lg.page.tap('.oa-m-panel a[href="/minha-conta"]')]);
+  await settle(lg.page);
+  const login = await lg.page.evaluate(() => ({ path: location.pathname + location.search, password: !!document.querySelector('input[type="password"]'), ourTopo: !!document.querySelector('[data-origens-artigos]') }));
+  check('celular: tocar em "Minha conta" abre o login da Uma Penca (volta para a conta depois de entrar) com o topo nativo', login.path === '/entrar/?back=minha-conta' && login.password && !login.ourTopo, JSON.stringify(login));
+  await shot(lg.page, 'mobile-login');
 
   if (HEADED && HOLD > 0) {
     console.log('INFO janelas abertas por ' + HOLD + ' s (computador 1440×900 e celular 390×844); Ctrl+C para fechar antes.');
